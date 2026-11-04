@@ -218,7 +218,16 @@ adminRouter.put(
     try {
       const body = flagsSchema.parse(req.body);
       const previous = JSON.stringify(db.featureFlags);
-      if (body.RESERVE_LIVE !== undefined) db.featureFlags.RESERVE_LIVE = body.RESERVE_LIVE;
+      if (body.RESERVE_LIVE !== undefined) {
+        // Hard gate: refuse flipping live until founder + counsel certify.
+        if (body.RESERVE_LIVE === true && process.env.ALLOW_RESERVE_LIVE_FLIP !== "1") {
+          throw new ApiError(
+            403,
+            "RESERVE_LIVE cannot be enabled without ALLOW_RESERVE_LIVE_FLIP=1 and signed London custody",
+          );
+        }
+        db.featureFlags.RESERVE_LIVE = body.RESERVE_LIVE;
+      }
       if (body.MAINTENANCE_MODE !== undefined) {
         db.featureFlags.MAINTENANCE_MODE = body.MAINTENANCE_MODE;
       }

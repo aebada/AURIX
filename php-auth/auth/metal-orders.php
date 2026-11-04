@@ -6,6 +6,7 @@ require_once dirname(__DIR__) . '/auth-lib/bootstrap.php';
 
 use Aurix\Auth\MetalCheckout;
 use Aurix\Auth\MetalLedger;
+use Aurix\Auth\PracticeMetalOrders;
 use Aurix\Auth\SessionAuth;
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -30,10 +31,20 @@ if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
     SessionAuth::json(['authenticated' => true, 'orders' => [], 'wallet' => null]);
 }
 
+$checkout = MetalCheckout::forEmail($email);
+$practice = PracticeMetalOrders::forEmail($email);
+$merged = array_merge($checkout, $practice);
+usort($merged, static function (array $a, array $b): int {
+    return strcmp((string) ($b['createdAt'] ?? ''), (string) ($a['createdAt'] ?? ''));
+});
+
 SessionAuth::json([
     'authenticated' => true,
     'email' => $email,
     'wallet' => MetalLedger::walletForEmail($email),
-    'orders' => MetalCheckout::forEmail($email),
+    'orders' => $merged,
     'liveVault' => false,
+    'liveCustody' => false,
+    'reserveLive' => false,
+    'note' => PracticeMetalOrders::gatePayload()['note'],
 ]);

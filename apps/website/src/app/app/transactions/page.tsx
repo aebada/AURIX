@@ -51,7 +51,7 @@ export default function TransactionsPage() {
               </span>,
               formatGrams(o.grams),
               (o.bpc ?? 0).toLocaleString(),
-              formatEur(o.fiatEur),
+              formatEur(o.fiatEur ?? o.fiatAmount ?? 0),
               o.provider ?? "—",
               <span key="s" className="font-semibold uppercase text-gold-dark">
                 {o.status}

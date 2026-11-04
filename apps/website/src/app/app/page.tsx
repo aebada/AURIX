@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useMemo } from "react";
 import { AppPage } from "@/components/app/AppShell";
 import {
   DataTable,
@@ -16,6 +17,8 @@ import {
   usePractice,
 } from "@/lib/app/practice-store";
 import { useMetalAccount } from "@/lib/app/metal-account";
+import { buildPortfolioSnapshot } from "@/lib/app/portfolio";
+import { useMetalQuotes } from "@/lib/metal-quotes";
 import { useAuth } from "@/lib/auth-context";
 import { AUTH_LOGIN_HREF, AUTH_REGISTER_HREF } from "@/lib/auth-urls";
 import { AuthNavLink } from "@/components/AuthNavLink";
@@ -23,6 +26,7 @@ import { AuthNavLink } from "@/components/AuthNavLink";
 export default function AppOverviewPage() {
   const { user } = useAuth();
   const { wallet, orders, loading, signedIn } = useMetalAccount();
+  const { gold, silver } = useMetalQuotes("EUR");
   const {
     state,
     activeWallet,
@@ -30,36 +34,48 @@ export default function AppOverviewPage() {
     txnsForActive,
     practiceEnabled,
     setActiveWallet,
+    kidsCoinPlans,
   } = usePractice();
+
+  const portfolio = useMemo(
+    () =>
+      buildPortfolioSnapshot({
+        liveWallet: wallet,
+        orders,
+        wallets: state.wallets,
+        goldPricePerGram: gold?.pricePerGram,
+        silverPricePerGram: silver?.pricePerGram,
+      }),
+    [wallet, orders, state.wallets, gold?.pricePerGram, silver?.pricePerGram],
+  );
 
   const b = activeWallet.balances;
   const recentOrders = orders.slice(0, 6);
+  const pnlPositive = portfolio.pnlEur >= 0;
 
   return (
     <AppPage
       title={signedIn ? "Dashboard" : "Overview"}
       subtitle={
         signedIn
-          ? `Welcome back${user?.fullName ? `, ${user.fullName}` : ""} · accounts & activity`
-          : "Sign in to see your metal account, or explore practice wallets"
+          ? `Welcome back${user?.fullName ? `, ${user.fullName}` : ""} · amounts, win / lose & recommendations`
+          : "Sign in for live orders & P&L — or explore practice wallets"
       }
       actions={
         <div className="flex flex-wrap gap-2">
           <Link href="/app/trade/">
             <PrimaryButton>Order gold</PrimaryButton>
           </Link>
-          {signedIn ? (
-            <Link href="/app/transactions/">
-              <SecondaryButton>Transactions</SecondaryButton>
-            </Link>
-          ) : null}
+          <Link href="/app/family/">
+            <SecondaryButton>Kids invest</SecondaryButton>
+          </Link>
         </div>
       }
     >
       {!signedIn ? (
         <Notice tone="info">
-          <span className="font-semibold text-heading">Sign in</span> to open your
-          AURIX account, paid gold orders, and BPC balances.{" "}
+          <span className="font-semibold text-heading">Sign in</span> to track
+          order amounts, win/lose vs spot, and recommendations.{" "}
           <AuthNavLink href={AUTH_LOGIN_HREF} className="font-bold underline">
             Log in
           </AuthNavLink>{" "}
@@ -71,57 +87,125 @@ export default function AppOverviewPage() {
         </Notice>
       ) : null}
 
-      {signedIn ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-lg border border-gold/40 bg-gold/10 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Gold account
-            </p>
-            <p className="mt-2 text-2xl font-extrabold text-heading">
-              {loading ? "…" : formatGrams(wallet?.goldGrams ?? 0)}
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              {(wallet?.goldBpc ?? 0).toLocaleString()} BPC · internal reserve
-            </p>
-          </div>
-          <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Silver account
-            </p>
-            <p className="mt-2 text-2xl font-extrabold text-heading">
-              {loading ? "…" : formatGrams(wallet?.silverGrams ?? 0)}
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              {(wallet?.silverBpc ?? 0).toLocaleString()} BPC
-            </p>
-          </div>
-          <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Orders
-            </p>
-            <p className="mt-2 text-2xl font-extrabold text-heading">
-              {loading ? "…" : orders.length}
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              <Link href="/app/transactions/" className="font-semibold text-navy underline">
-                View all transactions
-              </Link>
-            </p>
-          </div>
-          <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Custody
-            </p>
-            <p className="mt-2 text-lg font-extrabold text-heading">Internal reserve</p>
-            <p className="mt-1 text-xs text-muted">
-              London vault attestation not live yet
-            </p>
-          </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-lg border border-gold/40 bg-gold/10 p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Invested (orders)
+          </p>
+          <p className="mt-2 text-2xl font-extrabold text-heading">
+            {loading ? "…" : formatEur(portfolio.investedEur)}
+          </p>
+          <p className="mt-1 text-xs text-muted">Sum of paid metal orders</p>
         </div>
-      ) : null}
+        <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Marked value
+          </p>
+          <p className="mt-2 text-2xl font-extrabold text-heading">
+            {loading ? "…" : formatEur(portfolio.marketValueEur)}
+          </p>
+          <p className="mt-1 text-xs text-muted">London-linked spot</p>
+        </div>
+        <div
+          className={`rounded-lg border p-4 ${
+            pnlPositive
+              ? "border-emerald-500/40 bg-emerald-500/10"
+              : "border-red-400/40 bg-red-500/10"
+          }`}
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Win / lose
+          </p>
+          <p
+            className={`mt-2 text-2xl font-extrabold ${
+              pnlPositive ? "text-emerald-700" : "text-red-700"
+            }`}
+          >
+            {loading
+              ? "…"
+              : `${pnlPositive ? "+" : ""}${formatEur(portfolio.pnlEur)}`}
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            {portfolio.pnlPct >= 0 ? "+" : ""}
+            {portfolio.pnlPct.toFixed(2)}% · {portfolio.wins} win ·{" "}
+            {portfolio.losses} lose
+          </p>
+        </div>
+        <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Gold · Silver
+          </p>
+          <p className="mt-2 text-lg font-extrabold text-heading">
+            {formatGrams(wallet?.goldGrams ?? 0)} Au
+          </p>
+          <p className="mt-1 text-sm font-semibold text-heading">
+            {formatGrams(wallet?.silverGrams ?? 0)} Ag
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Panel
+          title="Positions"
+          description="Orders vs spot · practice lines flat"
+          className="lg:col-span-3"
+        >
+          <DataTable
+            columns={["Position", "Amount", "Cost", "Marked", "P&L"]}
+            empty="No orders yet — Order gold to populate win/lose."
+            rows={portfolio.positions
+              .filter((p) => p.metal !== "fiat")
+              .slice(0, 8)
+              .map((p) => [
+                <span key="l" className="font-medium text-heading">
+                  {p.label}
+                </span>,
+                p.amountLabel,
+                formatEur(p.costBasisEur),
+                formatEur(p.marketValueEur),
+                <span
+                  key="pnl"
+                  className={
+                    p.pnlEur >= 0
+                      ? "font-semibold text-emerald-700"
+                      : "font-semibold text-red-700"
+                  }
+                >
+                  {p.pnlEur >= 0 ? "+" : ""}
+                  {formatEur(p.pnlEur)} ({p.pnlPct >= 0 ? "+" : ""}
+                  {p.pnlPct.toFixed(1)}%)
+                </span>,
+              ])}
+          />
+        </Panel>
+
+        <Panel
+          title="Recommendations"
+          description="Next moves based on your book"
+          className="lg:col-span-2"
+        >
+          <ul className="space-y-4">
+            {portfolio.recommendations.map((r) => (
+              <li key={r.href + r.title} className="border-l-2 border-gold pl-3">
+                <p className="text-sm font-bold text-heading">{r.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted">{r.body}</p>
+                <Link
+                  href={r.href}
+                  className="mt-2 inline-block text-xs font-bold text-navy underline"
+                >
+                  Open →
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
 
       {signedIn && recentOrders.length > 0 ? (
-        <Panel title="Recent orders" description="Paid / minted metal from your account">
+        <Panel
+          title="Recent orders"
+          description="Paid / practice allocated · mint gated · liveCustody=false"
+        >
           <DataTable
             columns={["When", "Metal", "Grams", "Paid", "Status"]}
             empty="No orders yet."
@@ -133,12 +217,39 @@ export default function AppOverviewPage() {
                 {o.metal}
               </span>,
               formatGrams(o.grams),
-              formatEur(o.fiatEur),
+              formatEur(o.fiatEur ?? o.fiatAmount ?? 0),
               <span key="s" className="font-semibold uppercase text-gold-dark">
                 {o.status}
               </span>,
             ])}
           />
+        </Panel>
+      ) : null}
+
+      {kidsCoinPlans.length > 0 ? (
+        <Panel title="Kids coin plans" description="Monthly BPC — collect later">
+          <DataTable
+            columns={["Child", "Monthly", "Locked", "Collected", "Status"]}
+            empty="No kids plans"
+            rows={kidsCoinPlans.map((p) => {
+              const child =
+                state.wallets.find((w) => w.id === p.childWalletId)?.name ?? "—";
+              return [
+                child,
+                `${p.monthlyBpc.toLocaleString()} BPC`,
+                p.accumulatedBpc.toLocaleString(),
+                p.collectedBpc.toLocaleString(),
+                <span key="st" className="capitalize">
+                  {p.status}
+                </span>,
+              ];
+            })}
+          />
+          <div className="mt-3">
+            <Link href="/app/family/" className="text-sm font-bold text-navy underline">
+              Manage kids invest →
+            </Link>
+          </div>
         </Panel>
       ) : null}
 
@@ -209,9 +320,10 @@ export default function AppOverviewPage() {
             {[
               { href: "/app/accounts/", label: "Accounts" },
               { href: "/app/transactions/", label: "Transactions" },
-              { href: "/app/wallet/", label: "Practice wallet" },
               { href: "/app/trade/", label: "Order gold" },
-              { href: "/app/payments/", label: "Payments" },
+              { href: "/app/invest/", label: "Invest (recorded)" },
+              { href: "/app/vouchers/", label: "Vouchers & gifts" },
+              { href: "/app/family/", label: "Kids invest" },
               { href: "/app/profile/", label: "Profile" },
             ].map((item) => (
               <Link

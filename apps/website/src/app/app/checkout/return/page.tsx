@@ -9,7 +9,7 @@ export default function CheckoutReturnPage() {
   const [msg, setMsg] = useState("Confirming payment…");
   const [err, setErr] = useState<string | null>(null);
   const [grams, setGrams] = useState<number | null>(null);
-  const [bpc, setBpc] = useState<number | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -21,8 +21,9 @@ export default function CheckoutReturnPage() {
     async function run() {
       if (provider === "paypal") {
         if (paypalOk === "1") {
+          setStatus("paid");
           setMsg(
-            "Payment received. BPC was minted to your internal AURIX account. This is not an attested London vault.",
+            "Payment received. Grams reserved — allocation pending certification. Not vaulted metal; BPC mint gated.",
           );
         } else {
           setErr("PayPal confirmation failed or was cancelled.");
@@ -37,19 +38,19 @@ export default function CheckoutReturnPage() {
         });
         const data = (await res.json().catch(() => null)) as {
           grams?: number;
-          bpc?: number;
           status?: string;
+          allocation?: string;
+          note?: string;
         } | null;
         if (!res.ok) {
           setErr("Stripe confirmation failed.");
           return;
         }
         if (typeof data?.grams === "number") setGrams(data.grams);
-        if (typeof data?.bpc === "number") setBpc(data.bpc);
+        setStatus(data?.status ?? "paid");
         setMsg(
-          data?.status === "minted"
-            ? "Payment confirmed and BPC minted to your internal reserve account."
-            : "Payment received. Open Dashboard to see your account.",
+          data?.note ??
+            "Payment confirmed. Reservation recorded — allocation pending certification. BPC mint gated.",
         );
         return;
       }
@@ -59,27 +60,33 @@ export default function CheckoutReturnPage() {
   }, []);
 
   return (
-    <AppPage title="Checkout" subtitle="Payment → internal BPC mint">
+    <AppPage
+      title="Checkout"
+      subtitle="Payment → reservation (allocation pending certification)"
+    >
       {err ? <Notice tone="err">{err}</Notice> : <Notice tone="ok">{msg}</Notice>}
-      {(grams != null || bpc != null) && (
-        <Panel title="Minted">
+      {(grams != null || status != null) && (
+        <Panel title="Reservation">
           <p className="text-sm text-heading">
-            {grams != null ? `${grams} g` : ""}
-            {bpc != null ? ` · ${bpc.toLocaleString()} BPC` : ""}
+            {grams != null ? `~${grams} g reserved` : ""}
+            {status != null ? ` · status ${status}` : ""}
+          </p>
+          <p className="mt-2 text-xs text-muted">
+            liveCustody=false · liveVault=false · mint gated
           </p>
         </Panel>
       )}
       <Panel title="Next">
         <p className="mb-4 text-sm text-muted">
-          View balances under Accounts. London vault attestation stays off until a
-          custodian is signed.
+          View orders on the dashboard. London vault attestation stays off until a
+          custodian is signed — we never claim vaulted or redeemable metal here.
         </p>
         <div className="flex flex-wrap gap-2">
           <Link href="/app/">
             <PrimaryButton>Open dashboard</PrimaryButton>
           </Link>
-          <Link href="/app/transactions/">
-            <SecondaryButton>Transactions</SecondaryButton>
+          <Link href="/app/trade/">
+            <SecondaryButton>Back to trade</SecondaryButton>
           </Link>
         </div>
       </Panel>

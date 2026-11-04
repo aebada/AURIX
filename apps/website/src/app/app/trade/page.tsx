@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppPage } from "@/components/app/AppShell";
 import {
@@ -19,6 +20,10 @@ import { PRACTICE_PRICES, type Metal } from "@/lib/app/types";
 import { getPracticePriceProvider } from "@/lib/app/price-provider";
 import { useMetalQuotes } from "@/lib/metal-quotes";
 import { useAuth } from "@/lib/auth-context";
+import {
+  runPracticeOrderPath,
+  type PracticeMetalOrder,
+} from "@/lib/app/practice-orders-api";
 
 type CheckoutCfg = {
   stripe: boolean;
@@ -27,9 +32,9 @@ type CheckoutCfg = {
 };
 
 export default function TradePage() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { activeWallet, buy, sell, practiceEnabled } = usePractice();
-  const { gold, silver, live } = useMetalQuotes("EUR");
+  const { gold, silver, live, payload } = useMetalQuotes("EUR");
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [metal, setMetal] = useState<Metal>("gold");
   const [amount, setAmount] = useState("50");
@@ -37,6 +42,8 @@ export default function TradePage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [payBusy, setPayBusy] = useState(false);
+  const [practiceBusy, setPracticeBusy] = useState(false);
+  const [lastPractice, setLastPractice] = useState<PracticeMetalOrder | null>(null);
   const [checkout, setCheckout] = useState<CheckoutCfg | null>(null);
 
   useEffect(() => {
@@ -71,6 +78,7 @@ export default function TradePage() {
   const gramsEst = side === "buy" && price > 0 ? (n * (1 - PRACTICE_PRICES.feeRate)) / price : n;
   const total = side === "buy" ? n + fee : n * price - fee;
   const canPay = Boolean(checkout?.stripe || checkout?.paypal);
+  const signedIn = Boolean(token && user?.email);
 
   async function pay(provider: "stripe" | "paypal") {
     setMsg(null);
@@ -113,7 +121,7 @@ export default function TradePage() {
     }
   }
 
-  function submit() {
+  function submitLocal() {
     setMsg(null);
     setErr(null);
     const error = side === "buy" ? buy(metal, n) : sell(metal, n);
@@ -121,23 +129,71 @@ export default function TradePage() {
     else {
       setMsg(
         side === "buy"
-          ? `Bought ${metal} with ${formatEur(n)} (practice)`
-          : `Sold ${formatGrams(n)} ${metal} (practice)`,
+          ? `Bought ${metal} with ${formatEur(n)} (local practice pocket)`
+          : `Sold ${formatGrams(n)} ${metal} (local practice pocket)`,
       );
       setAmount("");
+    }
+  }
+
+  async function submitServerPractice() {
+    setMsg(null);
+    setErr(null);
+    if (!signedIn) {
+      setErr("Sign in to create a server practice order.");
+      return;
+    }
+    if (side !== "buy") {
+      setErr("Server practice path is buy-only for now.");
+      return;
+    }
+    if (!(n > 0)) {
+      setErr("Enter an amount.");
+      return;
+    }
+    setPracticeBusy(true);
+    try {
+      const result = await runPracticeOrderPath({
+        metal,
+        fiatAmount: n,
+        fiatCurrency: "EUR",
+      });
+      if (result.error || !result.order) {
+        setErr(result.error ?? "Practice order failed.");
+        return;
+      }
+      setLastPractice(result.order);
+      const mintOk = result.mintStatus === 403;
+      setMsg(
+        `Practice order ${result.order.id}: quoted → paid → allocated (mock). ` +
+          (mintOk
+            ? "Mint correctly refused (403). Allocation pending certification."
+            : `Mint returned HTTP ${result.mintStatus} (expected 403).`),
+      );
+    } catch {
+      setErr("Practice order unavailable.");
+    } finally {
+      setPracticeBusy(false);
     }
   }
 
   return (
     <AppPage
       title="Order gold & silver"
-      subtitle="Pay now at the live indicative quote. Vault allocation stays pending certification."
+      subtitle="London-linked spot · practice / allocation pending certification"
     >
       {err && <Notice tone="err">{err}</Notice>}
       {msg && <Notice tone="ok">{msg}</Notice>}
       <Notice tone="info">
-        Paying by card reserves grams at this quote. It is not London vaulted metal
-        and not a BPC mint until custody is certified.
+        Quote health: <span className="font-semibold text-heading">{payload?.kind ?? "…"}</span>
+        {" · "}
+        source <span className="font-semibold text-heading">{payload?.source ?? quote.source}</span>
+        {" · "}
+        liveCustody=false. Card pay reserves grams — not vaulted metal and not a BPC mint.{" "}
+        <Link href="/invest/" className="font-bold underline">
+          Phase 5 invest rules
+        </Link>
+        .
       </Notice>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -203,7 +259,7 @@ export default function TradePage() {
           <dl className="mt-4 space-y-2 text-sm">
             <div className="flex justify-between">
               <dt className="text-muted">
-                {live ? "Indicative London spot" : "Practice / indicative quote"}
+                {live ? "London-linked spot" : "Practice quote"}
               </dt>
               <dd className="font-semibold">{formatEur(price)} / g</dd>
             </div>
@@ -241,11 +297,26 @@ export default function TradePage() {
                 Card checkout loading…
               </PrimaryButton>
             ) : null}
-            <SecondaryButton onClick={submit} disabled={!practiceEnabled || n <= 0}>
-              Practice fill
+            {side === "buy" && signedIn ? (
+              <SecondaryButton
+                onClick={() => void submitServerPractice()}
+                disabled={practiceBusy || n <= 0}
+              >
+                {practiceBusy ? "Practice path…" : "Server practice order"}
+              </SecondaryButton>
+            ) : null}
+            <SecondaryButton onClick={submitLocal} disabled={!practiceEnabled || n <= 0}>
+              Local practice fill
             </SecondaryButton>
             <SecondaryButton onClick={() => setAmount("")}>Clear</SecondaryButton>
           </div>
+
+          {lastPractice ? (
+            <p className="mt-4 text-xs text-muted">
+              Last practice: {lastPractice.id} · {lastPractice.status} · liveCustody=false · mint
+              gated
+            </p>
+          ) : null}
         </Panel>
 
         <Panel title="Wallet pockets" description={activeWallet.name}>
@@ -270,8 +341,8 @@ export default function TradePage() {
             </li>
           </ul>
           <p className="mt-4 text-xs text-muted">
-            Pocket balances above are practice unless you paid by card. Paid
-            reservations are recorded on the server, not in this browser wallet.
+            Pocket balances above are local practice unless you paid by card. Paid
+            reservations stay pending certification — not vaulted metal.
           </p>
         </Panel>
       </div>

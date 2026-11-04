@@ -342,6 +342,21 @@ export function assertPracticeMintGated(nextStatus: MetalOrderStatus) {
   }
 }
 
+/**
+ * Phase C ReserveLedgerEntry write gate.
+ * Runtime must not persist live vault rows while RESERVE_LIVE=false.
+ */
+export function assertReserveLedgerWriteAllowed() {
+  if (!db.featureFlags.RESERVE_LIVE) {
+    throw new Error(
+      "ReserveLedgerEntry writes are blocked while RESERVE_LIVE=false (Phase C schema only)",
+    );
+  }
+  throw new Error(
+    "ReserveLedgerEntry live ingest is not implemented — no attested vault feed is wired",
+  );
+}
+
 export function createMetalOrder(input: {
   userId: string;
   metal: "gold" | "silver";

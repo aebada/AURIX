@@ -21,7 +21,8 @@ export type MetalOrder = {
   status: string;
   metal: string;
   grams: number;
-  fiatEur: number;
+  fiatEur?: number;
+  fiatAmount?: number;
   feeEur?: number;
   bpc?: number;
   provider?: string;
@@ -29,7 +30,9 @@ export type MetalOrder = {
   updatedAt?: string;
   note?: string;
   minted?: boolean;
+  practice?: boolean;
   liveVault?: boolean;
+  liveCustody?: boolean;
 };
 
 export function useMetalAccount() {

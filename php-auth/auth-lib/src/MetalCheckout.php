@@ -31,7 +31,7 @@ final class MetalCheckout
             'paypalClientId' => $paypalId,
             'mode' => self::env('PAYPAL_MODE', 'sandbox'),
             'liveCustody' => false,
-            'note' => 'Pay EUR to mint BPC against AURIX internal reserve. London vault attestation is not live.',
+            'note' => 'Pay EUR to reserve grams at the London-linked quote. Allocation pending certification — BPC mint gated.',
         ];
     }
 
@@ -70,7 +70,7 @@ final class MetalCheckout
 
         $email = isset($body['email']) ? trim((string) $body['email']) : '';
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            throw new \InvalidArgumentException('email is required for mint destination');
+            throw new \InvalidArgumentException('email is required for reservation destination');
         }
 
         $fee = round($fiat * self::FEE_RATE, 2);
@@ -233,10 +233,9 @@ final class MetalCheckout
             $mailer = new SmtpMailer($cfg);
             $mailer->send(
                 array_values(array_unique(array_filter([$cfg->mailNotifyTo, (string) ($order['email'] ?? '')]))),
-                'AURIX minted BPC ' . $order['id'],
-                'Paid €' . $order['fiatEur'] . ' → ' . $order['grams'] . ' g ' . $order['metal']
-                    . ' → ' . ($order['bpc'] ?? 0) . " BPC on AURIX internal reserve.\n"
-                    . "Not an attested London vault delivery.\nOrder " . $order['id'],
+                'AURIX reservation paid ' . $order['id'],
+                'Paid €' . $order['fiatEur'] . ' → ~' . $order['grams'] . ' g ' . $order['metal']
+                    . " reserved.\nAllocation pending certification. BPC mint gated. Not vaulted metal.\nOrder " . $order['id'],
             );
         } catch (\Throwable $e) {
             // notify is best-effort

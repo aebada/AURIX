@@ -1,3 +1,5 @@
+import { bullionVaultConfigured, bullionVaultStub } from "./bullionvault.stub.js";
+import { goldmoneyConfigured, goldmoneyStub } from "./goldmoney.stub.js";
 import { mockCustodyProvider } from "./mock-custody-provider.js";
 import type { CustodyProvider } from "./types.js";
 
@@ -9,6 +11,8 @@ export type {
   ReserveReport,
 } from "./types.js";
 export { mockCustodyProvider } from "./mock-custody-provider.js";
+export { bullionVaultStub, bullionVaultConfigured } from "./bullionvault.stub.js";
+export { goldmoneyStub, goldmoneyConfigured } from "./goldmoney.stub.js";
 
 const UNSIGNED_NOTE =
   "No signed allocated-platform or London vault agreement is wired. Live BullionVault / Goldmoney / Brink’s adapters are not enabled.";
@@ -27,9 +31,21 @@ export const unsignedAllocatedPlatformStub: CustodyProvider = {
 };
 
 /**
- * First real adapter (BullionVault / Goldmoney / vault EDI) replaces the
- * mock only after a signed agreement — not before RESERVE_LIVE certification.
+ * Default: mock practice custody.
+ * If CUSTODY_PROVIDER=bullionvault|goldmoney without credentials → stub throws NOT_CONFIGURED
+ * (so misconfig fails loudly instead of silently calling a vendor).
+ * Live partner adapters are never returned until a signed agreement + founder OK.
  */
 export function getCustodyProvider(): CustodyProvider {
+  const which = (process.env.CUSTODY_PROVIDER ?? "mock").toLowerCase().trim();
+  if (which === "bullionvault") {
+    if (!bullionVaultConfigured()) return bullionVaultStub;
+    // Credentials present but live adapter not implemented — still refuse live calls.
+    return bullionVaultStub;
+  }
+  if (which === "goldmoney") {
+    if (!goldmoneyConfigured()) return goldmoneyStub;
+    return goldmoneyStub;
+  }
   return mockCustodyProvider;
 }

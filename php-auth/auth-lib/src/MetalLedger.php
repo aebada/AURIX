@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Aurix\Auth;
 
 /**
- * Internal metal + BPC ledger (paper mint path).
+ * Internal metal reservation ledger (fiat paid → grams reserved).
  *
- * 1 BPC = 0.0001 g. Paid fiat → allocate on this ledger → mint BPC.
- * This is AURIX's operating reserve, not an attested London vault.
+ * BPC mint is gated (RESERVE_LIVE / signed London custody). Paid checkout
+ * only records a reservation — never mints from a webhook.
  * liveVault / liveCustody stay false until a signed custodian + audit.
  */
 final class MetalLedger
@@ -18,12 +18,18 @@ final class MetalLedger
     public const GRAMS_PER_BPC = 0.0001;
 
     /**
+     * Mark paid reservation on the internal ledger. Does NOT mint BPC.
+     *
      * @param array<string, mixed> $order
      * @return array<string, mixed>
      */
     public static function settlePaidOrder(array $order): array
     {
         if (($order['minted'] ?? false) === true) {
+            // Legacy rows that already minted stay as-is (honest history).
+            return $order;
+        }
+        if (($order['status'] ?? '') === 'paid' && ($order['reserved'] ?? false) === true) {
             return $order;
         }
 
@@ -36,37 +42,39 @@ final class MetalLedger
         $metal = ($order['metal'] ?? 'gold') === 'silver' ? 'silver' : 'gold';
         $grams = round((float) ($order['grams'] ?? 0), 6);
         if ($grams <= 0) {
-            throw new \RuntimeException('cannot_mint_zero');
+            throw new \RuntimeException('cannot_reserve_zero');
         }
 
+        // Indicative BPC equivalent only — not minted supply.
         $bpc = (int) round($grams / self::GRAMS_PER_BPC);
         $state = self::load();
         $wallet = $state['wallets'][$email] ?? self::emptyWallet($email);
 
         if ($metal === 'gold') {
             $wallet['goldGrams'] = round($wallet['goldGrams'] + $grams, 6);
-            $wallet['goldBpc'] += $bpc;
             $state['vault']['goldGrams'] = round($state['vault']['goldGrams'] + $grams, 6);
         } else {
             $wallet['silverGrams'] = round($wallet['silverGrams'] + $grams, 6);
-            $wallet['silverBpc'] += $bpc;
             $state['vault']['silverGrams'] = round($state['vault']['silverGrams'] + $grams, 6);
         }
 
-        $wallet['orders'][] = $order['id'];
+        if (!in_array($order['id'], $wallet['orders'], true)) {
+            $wallet['orders'][] = $order['id'];
+        }
         $wallet['updatedAt'] = gmdate('c');
         $state['wallets'][$email] = $wallet;
         $state['vault']['updatedAt'] = gmdate('c');
         self::save($state);
 
-        $order['status'] = 'minted';
-        $order['allocation'] = 'internal_reserve';
-        $order['minted'] = true;
-        $order['bpc'] = $bpc;
+        $order['status'] = 'paid';
+        $order['allocation'] = 'pending_certification';
+        $order['reserved'] = true;
+        $order['minted'] = false;
+        $order['bpc'] = $bpc; // indicative unit count only
         $order['liveMint'] = false;
         $order['liveCustody'] = false;
         $order['liveVault'] = false;
-        $order['note'] = 'Minted BPC against AURIX internal reserve. London vault attestation is not live.';
+        $order['note'] = 'Payment received. Grams reserved pending certification — not vaulted metal; BPC mint gated.';
 
         return $order;
     }
@@ -81,7 +89,7 @@ final class MetalLedger
         $wallet = $state['wallets'][$email] ?? self::emptyWallet($email);
         $wallet['liveVault'] = false;
         $wallet['liveCustody'] = false;
-        $wallet['note'] = 'Internal reserve + BPC mint. Not an independently attested London vault.';
+        $wallet['note'] = 'Reserved grams from paid checkout. Not vaulted/redeemable metal; BPC mint gated until certification.';
 
         return $wallet;
     }
@@ -97,11 +105,11 @@ final class MetalLedger
             'asOf' => $state['vault']['updatedAt'] ?? gmdate('c'),
             'goldGrams' => $state['vault']['goldGrams'],
             'silverGrams' => $state['vault']['silverGrams'],
-            'practice' => false,
+            'practice' => true,
             'internalReserve' => true,
             'liveVault' => false,
             'attested' => false,
-            'note' => 'Sum of paid internal allocations. Not LBMA-attested London bars.',
+            'note' => 'Sum of paid reservations pending certification. Not LBMA-attested London bars.',
         ];
     }
 

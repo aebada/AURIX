@@ -26,7 +26,7 @@ $orderId = isset($_GET['order']) ? trim((string) $_GET['order']) : '';
 
 if ($email === '' && $orderId !== '') {
     $order = MetalCheckout::find($orderId);
-    if (is_array($order) && !empty($order['minted'])) {
+    if (is_array($order) && (!empty($order['minted']) || !empty($order['reserved']) || ($order['status'] ?? '') === 'paid')) {
         $email = strtolower(trim((string) ($order['email'] ?? '')));
     }
 }
