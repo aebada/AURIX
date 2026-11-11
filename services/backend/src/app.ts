@@ -16,6 +16,7 @@ import { gaasRouter, adminGaasRouter } from "./modules/gaas/gaas.routes.js";
 import { reserveRouter } from "./modules/reserve/reserve.routes.js";
 import { businessRouter } from "./modules/business/business.routes.js";
 import { familyRouter } from "./modules/family/family.routes.js";
+import { vouchersRouter } from "./modules/vouchers/vouchers.routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
 
 export function createApp() {
@@ -45,6 +46,7 @@ export function createApp() {
   app.use("/reserve", reserveRouter);
   app.use("/business", businessRouter);
   app.use("/family", familyRouter);
+  app.use("/vouchers", vouchersRouter);
 
   app.use(errorHandler);
 
