@@ -53,9 +53,12 @@ export interface Transaction {
   asset: Asset;
   amount: number;
   fee: number;
-  status: "pending" | "settled" | "failed";
+  status: "pending" | "settled" | "failed" | "rejected";
   partnerReference?: string; // never a real provider ref in this mock
   createdAt: string;
+  riskScore?: number;
+  riskLevel?: "low" | "medium" | "high";
+  riskReasons?: string[];
 }
 
 // ETF holdings/orders are tracked separately from the GOLD/SILVER/FIAT

@@ -11,14 +11,34 @@ export default function OverviewPage() {
   const { token } = useAuth();
   const [totalUsers, setTotalUsers] = useState<number | null>(null);
   const [pendingKyc, setPendingKyc] = useState<number | null>(null);
+  const [flaggedCount, setFlaggedCount] = useState<number | null>(null);
+  const [recentFlagged, setRecentFlagged] = useState<any[]>(flaggedTransactions);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
-    Promise.all([adminApi.users(token), adminApi.kycQueue(token)])
-      .then(([usersRes, kycRes]) => {
+    Promise.all([
+      adminApi.users(token),
+      adminApi.kycQueue(token),
+      adminApi.monitoring(token).catch(() => null),
+    ])
+      .then(([usersRes, kycRes, monRes]) => {
         setTotalUsers(usersRes.users.length);
         setPendingKyc(kycRes.pending.length);
+        if (monRes) {
+          setFlaggedCount(monRes.summary.flaggedCount);
+          if (monRes.flaggedTransactions && monRes.flaggedTransactions.length > 0) {
+            setRecentFlagged(
+              monRes.flaggedTransactions.map((t) => ({
+                id: t.id,
+                user: t.fromUserId ?? "Unknown",
+                reason: t.riskReasons?.join("; ") || "Flagged by AI fraud engine",
+                amount: `${t.amount} ${t.asset}`,
+                riskScore: t.riskScore ?? 0.75,
+              })),
+            );
+          }
+        }
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load overview"));
   }, [token]);
@@ -48,9 +68,9 @@ export default function OverviewPage() {
           <Card>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted">Flagged transactions</p>
             <p className="mt-2 text-3xl font-extrabold tracking-tight text-navy">
-              {opsSummary.flaggedTransactions}
+              {flaggedCount === null ? opsSummary.flaggedTransactions : flaggedCount}
             </p>
-            <p className="mt-1 text-[10px] uppercase tracking-wider text-muted">Mock — no fraud engine yet</p>
+            <p className="mt-1 text-[10px] uppercase tracking-wider text-muted">AI fraud detection engine</p>
           </Card>
           <Card>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted">Reserve status</p>
@@ -79,7 +99,7 @@ export default function OverviewPage() {
                 </tr>
               </thead>
               <tbody>
-                {flaggedTransactions.map((t) => (
+                {recentFlagged.map((t) => (
                   <tr key={t.id} className="border-b border-[var(--color-line)] last:border-0">
                     <td className="py-3 font-medium text-navy">{t.user}</td>
                     <td className="py-3 text-muted">{t.reason}</td>

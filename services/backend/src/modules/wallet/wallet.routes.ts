@@ -4,6 +4,8 @@ import { db, getBalance, adjustBalance, nextId, type Asset } from "../../data/mo
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireKycVerified } from "../../middleware/require-kyc.js";
 import { ApiError } from "../../middleware/error-handler.js";
+import { scoreTransactionFraud } from "../../lib/ai-service-client.js";
+import { gramsToBpc, fiatToCents } from "../../db/ledger-service.js";
 
 export const walletRouter = Router();
 
@@ -24,39 +26,77 @@ const transferSchema = z.object({
 // Internal wallet-to-wallet transfer only. AURIX does not move real
 // money/metal here — this adjusts the platform-state entitlement ledger;
 // a production system reconciles this against partner APIs.
-walletRouter.post("/transfer", requireAuth, requireKycVerified, (req, res) => {
-  const { toEmail, asset, amount } = transferSchema.parse(req.body);
-  const fromUserId = req.auth!.sub;
+walletRouter.post("/transfer", requireAuth, requireKycVerified, async (req, res, next) => {
+  try {
+    const { toEmail, asset, amount } = transferSchema.parse(req.body);
+    const fromUserId = req.auth!.sub;
 
-  const toUserId = db.usersByEmail.get(toEmail.toLowerCase());
-  const toUser = toUserId ? db.users.get(toUserId) : undefined;
-  if (!toUser) throw new ApiError(404, "Recipient not found");
-  if (toUser.id === fromUserId) {
-    throw new ApiError(400, "Cannot transfer to yourself");
+    const toUserId = db.usersByEmail.get(toEmail.toLowerCase());
+    const toUser = toUserId ? db.users.get(toUserId) : undefined;
+    if (!toUser) throw new ApiError(404, "Recipient not found");
+    if (toUser.id === fromUserId) {
+      throw new ApiError(400, "Cannot transfer to yourself");
+    }
+
+    const senderBalance = getBalance(fromUserId, asset);
+    if (senderBalance.balance < amount) {
+      throw new ApiError(400, "Insufficient balance");
+    }
+
+    // AI Fraud Evaluation
+    const amountAtomic = asset === "FIAT" ? fiatToCents(amount) : gramsToBpc(amount);
+    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const txsLast24h = db.transactions.filter(
+      (t) =>
+        (t.fromUserId === fromUserId || t.toUserId === fromUserId) &&
+        new Date(t.createdAt).getTime() >= oneDayAgo,
+    ).length;
+    const isNewRecipient = !db.transactions.some(
+      (t) => t.fromUserId === fromUserId && t.toUserId === toUser.id,
+    );
+
+    const fraudResult = await scoreTransactionFraud({
+      userId: fromUserId,
+      asset,
+      amountAtomic: Number(amountAtomic),
+      transactionsLast24h: txsLast24h,
+      isNewRecipient,
+    });
+
+    const isHighRisk = fraudResult.riskLevel === "high";
+
+    // Always debit sender to hold funds
+    adjustBalance(fromUserId, asset, -amount);
+
+    if (!isHighRisk) {
+      // Normal transaction: credit recipient immediately
+      adjustBalance(toUser.id, asset, amount);
+    }
+
+    const transaction = {
+      id: nextId("txn"),
+      type: "transfer" as const,
+      fromUserId,
+      toUserId: toUser.id,
+      asset,
+      amount,
+      fee: 0,
+      status: (isHighRisk ? "pending" : "settled") as "pending" | "settled",
+      riskScore: fraudResult.riskScore,
+      riskLevel: fraudResult.riskLevel,
+      riskReasons: fraudResult.reasons,
+      createdAt: new Date().toISOString(),
+    };
+    db.transactions.push(transaction);
+
+    res.status(201).json({
+      transaction,
+      heldForReview: isHighRisk,
+      message: isHighRisk ? "Transaction held for compliance review" : undefined,
+    });
+  } catch (err) {
+    next(err);
   }
-
-  const senderBalance = getBalance(fromUserId, asset);
-  if (senderBalance.balance < amount) {
-    throw new ApiError(400, "Insufficient balance");
-  }
-
-  adjustBalance(fromUserId, asset, -amount);
-  adjustBalance(toUser.id, asset, amount);
-
-  const transaction = {
-    id: nextId("txn"),
-    type: "transfer" as const,
-    fromUserId,
-    toUserId: toUser.id,
-    asset,
-    amount,
-    fee: 0,
-    status: "settled" as const,
-    createdAt: new Date().toISOString(),
-  };
-  db.transactions.push(transaction);
-
-  res.status(201).json({ transaction });
 });
 
 walletRouter.get("/transactions", requireAuth, (req, res) => {

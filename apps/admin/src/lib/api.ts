@@ -72,9 +72,21 @@ export interface Transaction {
   asset: "GOLD" | "SILVER" | "FIAT";
   amount: number;
   fee: number;
-  status: "pending" | "settled" | "failed";
+  status: "pending" | "settled" | "failed" | "rejected";
   partnerReference?: string;
   createdAt: string;
+  riskScore?: number;
+  riskLevel?: "low" | "medium" | "high";
+  riskReasons?: string[];
+}
+
+export interface MonitoringResponse {
+  flaggedTransactions: Transaction[];
+  summary: {
+    flaggedCount: number;
+    reserveStatus: string;
+    totalAuditedGrams?: number;
+  };
 }
 
 export const adminApi = {
@@ -97,6 +109,14 @@ export const adminApi = {
     request<{ id: string; role: Role }>(
       `/admin/users/${userId}/role`,
       { method: "POST", body: JSON.stringify({ role }) },
+      token,
+    ),
+  monitoring: (token: string) =>
+    request<MonitoringResponse>("/admin/monitoring", {}, token),
+  transactionDecision: (token: string, txnId: string, decision: "approve" | "reject") =>
+    request<{ transaction: Transaction }>(
+      `/admin/transactions/${txnId}/decision`,
+      { method: "POST", body: JSON.stringify({ decision }) },
       token,
     ),
 };

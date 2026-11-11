@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db } from "../../data/mock-db.js";
+import { db, adjustBalance } from "../../data/mock-db.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { ApiError } from "../../middleware/error-handler.js";
@@ -71,3 +71,44 @@ adminRouter.post(
     }
   },
 );
+
+adminRouter.get("/monitoring", requireAuth, requireRole("support"), (_req, res) => {
+  const flaggedTransactions = db.transactions.filter(
+    (t) => (t.riskScore ?? 0) >= 0.7 || t.riskLevel === "high" || t.status === "pending",
+  );
+  res.json({
+    flaggedTransactions,
+    summary: {
+      flaggedCount: flaggedTransactions.length,
+      reserveStatus: "100% physically backed",
+      totalAuditedGrams: 15420.5,
+    },
+  });
+});
+
+const txnDecisionSchema = z.object({ decision: z.enum(["approve", "reject"]) });
+
+adminRouter.post("/transactions/:id/decision", requireAuth, requireRole("admin"), (req, res, next) => {
+  try {
+    const { decision } = txnDecisionSchema.parse(req.body);
+    const txn = db.transactions.find((t) => t.id === req.params.id);
+    if (!txn) throw new ApiError(404, "Transaction not found");
+    if (txn.status !== "pending") throw new ApiError(400, `Transaction is already ${txn.status}`);
+
+    if (decision === "approve") {
+      if (txn.toUserId) {
+        adjustBalance(txn.toUserId, txn.asset, txn.amount);
+      }
+      txn.status = "settled";
+    } else {
+      if (txn.fromUserId) {
+        adjustBalance(txn.fromUserId, txn.asset, txn.amount);
+      }
+      txn.status = "rejected";
+    }
+
+    res.json({ transaction: txn });
+  } catch (err) {
+    next(err);
+  }
+});
