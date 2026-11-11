@@ -32,7 +32,19 @@ async function request<T>(
   return body as T;
 }
 
-export type Role = "user" | "support" | "admin" | "super_admin";
+export type Role =
+  | "user"
+  | "support"
+  | "admin"
+  | "super_admin"
+  | "operations_manager"
+  | "sales_partnerships"
+  | "finance"
+  | "marketing"
+  | "compliance_officer"
+  | "partner"
+  | "investor"
+  | "employer";
 
 export interface AuthUser {
   id: string;
@@ -72,51 +84,8 @@ export interface Transaction {
   asset: "GOLD" | "SILVER" | "FIAT";
   amount: number;
   fee: number;
-  status: "pending" | "settled" | "failed" | "rejected";
+  status: "pending" | "settled" | "failed";
   partnerReference?: string;
-  createdAt: string;
-  riskScore?: number;
-  riskLevel?: "low" | "medium" | "high";
-  riskReasons?: string[];
-}
-
-export interface MonitoringResponse {
-  flaggedTransactions: Transaction[];
-  summary: {
-    flaggedCount: number;
-    reserveStatus: string;
-    totalAuditedGrams?: number;
-  };
-}
-
-export interface GovernanceProposal {
-  id: string;
-  title: string;
-  description: string;
-  affectsReserves: boolean;
-  affectsCompliance: boolean;
-  recommendationScore: number;
-  recommendation: string;
-  requiresHumanApproval: true;
-  notes: string[];
-  status: "open" | "approved" | "rejected";
-  createdAt: string;
-}
-
-export interface GaaSTransfer {
-  id: string;
-  metal: "gold" | "silver";
-  grams: number;
-  fulfillment: string;
-  originCountry: string;
-  destinationCountry: string;
-  locationId: string;
-  locationName?: string;
-  recipientName: string;
-  recipientPhone: string;
-  complianceStatus: "cleared" | "manual_review" | "rejected";
-  redemptionCode: string;
-  status: "paid" | "ready" | "completed" | "cancelled";
   createdAt: string;
 }
 
@@ -142,50 +111,153 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify({ role }) },
       token,
     ),
-  monitoring: (token: string) =>
-    request<MonitoringResponse>("/admin/monitoring", {}, token),
-  transactionDecision: (token: string, txnId: string, decision: "approve" | "reject") =>
-    request<{ transaction: Transaction }>(
-      `/admin/transactions/${txnId}/decision`,
-      { method: "POST", body: JSON.stringify({ decision }) },
+  waitlist: (token: string) =>
+    request<{ entries: WaitlistEntry[] }>("/admin/waitlist", {}, token),
+  payrollEmployers: (token: string) =>
+    request<{ employers: PayrollEmployerApplication[] }>(
+      "/admin/payroll-employers",
+      {},
       token,
     ),
-  governanceProposals: (token: string) =>
-    request<{ proposals: GovernanceProposal[] }>("/admin/governance/proposals", {}, token),
-  createProposal: (
+  updatePayrollEmployerKyb: (
     token: string,
-    proposal: {
-      title: string;
-      description: string;
-      affectsReserves?: boolean;
-      affectsCompliance?: boolean;
-    },
+    id: string,
+    kybStatus: PayrollEmployerKybStatus,
+    notes?: string,
   ) =>
-    request<{ proposal: GovernanceProposal }>(
-      "/admin/governance/proposals",
-      { method: "POST", body: JSON.stringify(proposal) },
+    request<{ employer: PayrollEmployerApplication }>(
+      `/admin/payroll-employers/${id}`,
+      { method: "PATCH", body: JSON.stringify({ kybStatus, notes }) },
       token,
     ),
-  voteProposal: (token: string, id: string, decision: "approved" | "rejected") =>
-    request<{ proposal: GovernanceProposal }>(
-      `/admin/governance/proposals/${id}/vote`,
-      { method: "POST", body: JSON.stringify({ decision }) },
+  investors: (token: string) =>
+    request<{ inquiries: InvestorInquiry[] }>("/admin/investors", {}, token),
+  updateInvestorStatus: (
+    token: string,
+    id: string,
+    status: InvestorPipelineStatus,
+    notes?: string,
+  ) =>
+    request<{ inquiry: InvestorInquiry }>(
+      `/admin/investors/${id}`,
+      { method: "PATCH", body: JSON.stringify({ status, notes }) },
       token,
     ),
-  gaasTransfers: (token: string) =>
-    request<{ transfers: GaaSTransfer[] }>("/admin/gaas/transfers", {}, token),
-  gaasComplianceDecision: (token: string, transferId: string, decision: "cleared" | "rejected") =>
-    request<{ transfer: GaaSTransfer }>(
-      `/admin/gaas/transfers/${transferId}/compliance`,
-      { method: "POST", body: JSON.stringify({ decision }) },
+  featureFlags: (token: string) =>
+    request<{ flags: FeatureFlagsState }>("/admin/feature-flags", {}, token),
+  updateFeatureFlags: (token: string, flags: Partial<FeatureFlagsState>) =>
+    request<{ flags: FeatureFlagsState }>(
+      "/admin/feature-flags",
+      { method: "PUT", body: JSON.stringify(flags) },
       token,
     ),
-  gaasApplicationDecision: (token: string, appId: string, decision: "approved" | "rejected") =>
-    request<{ application: any }>(
-      `/admin/gaas/applications/${appId}/decision`,
-      { method: "POST", body: JSON.stringify({ decision }) },
+  metalOrders: (token: string) =>
+    request<{ orders: MetalOrder[]; liveMint: boolean; reserveLive: boolean; note: string }>(
+      "/admin/metal-orders",
+      {},
       token,
     ),
-  gaasSettings: (token: string) =>
-    request<{ settings: any }>("/admin/gaas/settings", {}, token),
+  metalReserves: (token: string) =>
+    request<{
+      report: {
+        asOf: string;
+        goldGrams: number;
+        silverGrams: number;
+        practice: true;
+        liveVault: false;
+        note: string;
+      };
+      reserveLive: boolean;
+      liveVault: false;
+    }>("/admin/metal-orders/reserves", {}, token),
 };
+
+export type InvestorPipelineStatus = "new" | "contacted" | "in_diligence" | "closed";
+
+export interface WaitlistEntry {
+  id: string;
+  name: string;
+  email: string;
+  country: string;
+  phone?: string;
+  interests: string[];
+  referral?: string;
+  locale?: string;
+  createdAt: string;
+}
+
+export type PayrollEmployerKybStatus = "pending" | "approved" | "rejected";
+
+export interface PayrollEmployerApplication {
+  id: string;
+  companyLegalName: string;
+  registrationNumber: string;
+  country: "DE" | "AT";
+  address: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  employeeCount: string;
+  industry?: string;
+  locale?: string;
+  kybStatus: PayrollEmployerKybStatus;
+  additionalityAttested: boolean;
+  additionalityAttestedAt: string;
+  additionalityAttestedBy: string;
+  additionalityAttestedIp?: string;
+  privacyConsent: boolean;
+  createdAt: string;
+  updatedAt: string;
+  notes?: string;
+}
+
+export interface InvestorInquiry {
+  id: string;
+  name: string;
+  firm?: string;
+  email: string;
+  roleTitle?: string;
+  investorType?: string;
+  checkSize?: string;
+  interests: string[];
+  message: string;
+  hearAbout?: string;
+  status: InvestorPipelineStatus;
+  assignedTo?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FeatureFlagsState {
+  RESERVE_LIVE: boolean;
+  MAINTENANCE_MODE: boolean;
+  CROSS_BORDER_LIVE: Record<string, boolean>;
+  PAYROLL_BENEFIT_LIVE: { DE: boolean; AT: boolean };
+}
+
+export type MetalOrderStatus =
+  | "quoted"
+  | "paid"
+  | "allocated"
+  | "minted"
+  | "settled"
+  | "cancelled"
+  | "failed";
+
+export interface MetalOrder {
+  id: string;
+  userId?: string;
+  metal: "gold" | "silver";
+  grams: number;
+  fiatAmount: number;
+  fiatCurrency: "EUR" | "USD";
+  status: MetalOrderStatus;
+  quoteId?: string;
+  custodyAllocationId?: string;
+  liveMint: false;
+  practice: true;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}

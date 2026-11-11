@@ -42,6 +42,8 @@ export interface PspWebhookEvent {
       metadata?: {
         userId?: string;
         aurixUserId?: string;
+        metalOrderId?: string;
+        orderId?: string;
       };
       status: string;
     };

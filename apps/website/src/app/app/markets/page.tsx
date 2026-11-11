@@ -15,29 +15,29 @@ import {
   usePractice,
 } from "@/lib/app/practice-store";
 import { PRACTICE_PRICES } from "@/lib/app/types";
-
-const MARKET = [
-  {
-    symbol: "XAU",
-    label: "Gold",
-    price: PRACTICE_PRICES.goldEurPerGram,
-    change: 0.4,
-  },
-  {
-    symbol: "XAG",
-    label: "Silver",
-    price: PRACTICE_PRICES.silverEurPerGram,
-    change: -0.2,
-  },
-];
+import { useMetalQuotes } from "@/lib/metal-quotes";
 
 export default function MarketsPage() {
   const { state, contributeToVault, practiceEnabled } = usePractice();
+  const { gold, silver, live, payload } = useMetalQuotes("EUR");
   const vault = state.wallets.find((w) => w.kind === "savings");
   const personal = state.wallets.find((w) => w.kind === "personal");
   const [grams, setGrams] = useState("1");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  const market = [
+    {
+      symbol: "XAU",
+      label: "Gold",
+      price: gold?.pricePerGram ?? PRACTICE_PRICES.goldEurPerGram,
+    },
+    {
+      symbol: "XAG",
+      label: "Silver",
+      price: silver?.pricePerGram ?? PRACTICE_PRICES.silverEurPerGram,
+    },
+  ];
 
   function contribute() {
     setMsg(null);
@@ -45,19 +45,37 @@ export default function MarketsPage() {
     const error = contributeToVault(Number(grams) || 0);
     if (error) setErr(error);
     else {
-      setMsg("Vault updated — practice gold only.");
+      setMsg("Savings pocket updated — practice gold only (not custody).");
       setGrams("");
     }
   }
 
   return (
-    <AppPage title="Markets" subtitle="Practice prices · vault contributions">
+    <AppPage
+      title="Markets"
+      subtitle="London-linked spot · practice / allocation pending certification"
+    >
       {err && <Notice tone="err">{err}</Notice>}
       {msg && <Notice tone="ok">{msg}</Notice>}
 
-      <Panel title="Live practice prices" description="Independent of live quotes in practice mode">
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
+        <span className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-1.5 font-semibold text-heading">
+          kind: {payload?.kind ?? (live ? "indicative_spot" : "…")}
+        </span>
+        <span className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-1.5 font-semibold text-heading">
+          source: {payload?.source ?? "—"}
+        </span>
+        <span className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-bold text-amber-900">
+          liveCustody: false
+        </span>
+      </div>
+
+      <Panel
+        title="London-linked prices"
+        description="Spot for quoting only — not custody and not vaulted metal"
+      >
         <div className="grid gap-4 sm:grid-cols-2">
-          {MARKET.map((m) => (
+          {market.map((m) => (
             <div
               key={m.symbol}
               className="rounded-lg border border-[var(--color-line)] p-4"
@@ -67,14 +85,6 @@ export default function MarketsPage() {
                   <p className="font-bold text-heading">{m.label}</p>
                   <p className="text-xs text-muted">{m.symbol}</p>
                 </div>
-                <p
-                  className={`text-sm font-semibold ${
-                    m.change >= 0 ? "text-emerald-600" : "text-red-600"
-                  }`}
-                >
-                  {m.change >= 0 ? "+" : ""}
-                  {m.change.toFixed(1)}%
-                </p>
               </div>
               <p className="mt-3 text-2xl font-extrabold text-heading">
                 {formatEur(m.price)}
@@ -119,9 +129,9 @@ export default function MarketsPage() {
           description="Live custody is not enabled yet"
         >
           <Notice tone="info">
-            Coming soon — physical mint, redeem, and proof-of-reserve stay offline
-            until certified vault partners go live. This demo never implies vaulted
-            gold is held for your practice balance.
+            Physical mint, redeem, and proof-of-reserve stay offline until certified
+            vault partners go live. Practice balances are not vaulted or redeemable
+            metal.
           </Notice>
           <div className="mt-4 grid gap-2">
             {["Mint against vault deposit", "Redeem to physical delivery", "Live proof of reserves"].map(
