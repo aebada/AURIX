@@ -20,3 +20,8 @@ apps/website/out/
 # Large binaries — upload APK to hosting separately if needed
 *.apk
 apps/website/public/downloads/*.apk
+
+outputs/
+docs/
+dist/
+.agent/
