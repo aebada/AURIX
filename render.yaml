@@ -1,36 +1,89 @@
 # Render Blueprint — https://render.com/docs/blueprint-spec
 #
-# Deploys the two Node services that the live marketing site (aurixapp.de,
-# FTP-deployed separately, see .github/workflows/deploy-website.yml) needs
-# in order for login/register/Google sign-in and the wallet dashboard to
-# actually work for real visitors, not just locally.
+# Production topology for AURIX FinTech Platform:
+# - aurix-postgres: Managed PostgreSQL for ACID double-entry ledger & compliance
+# - aurix-redis: Managed Redis for quote locks, idempotency keys, and rate limits
+# - aurix-backend: Express/TypeScript API service (double-entry ledger, auth, GaaS, KYC)
+# - aurix-ai: FastAPI Python service (risk engine, fraud scoring, constitutional governance)
+# - aurix-admin: Next.js Admin portal (AML review, monitoring, governance voting)
+# - aurix-web: Next.js Customer web wallet
 #
-# After the first deploy, both services need two more manual steps in the
-# Render dashboard (values can't be known until the services exist, and
-# secrets must never be committed to this file):
-#   1. services/backend: fill in whichever of CEREBRAS_API_KEY,
-#      GROQ_API_KEY, SAMBANOVA_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY,
-#      OPENAI_API_KEY you want the /chat/message AI router to use.
-#   2. apps/web: set NEXT_PUBLIC_API_URL to the aurix-backend service's
-#      public URL, then trigger a redeploy (this is a Next.js build-time
-#      var, so it must be set before `next build` runs).
-#      apps/website's own build (the separate FTP workflow) also needs
-#      NEXT_PUBLIC_API_URL and NEXT_PUBLIC_APP_URL (= this aurix-web
-#      service's URL) added once both services have real URLs.
+# After the first deploy:
+#   1. Set AI API keys on aurix-backend / aurix-ai (GROQ_API_KEY, GEMINI_API_KEY, etc.)
+#   2. Verify CORS_ORIGIN and NEXT_PUBLIC_API_URL across web and admin services.
+
+databases:
+  - name: aurix-postgres
+    databaseName: aurix
+    user: aurix_user
+    plan: standard
+    ipAllowList: []
 
 services:
+  # Managed Redis for quote locks, idempotency, and pub/sub caching
+  - type: redis
+    name: aurix-redis
+    plan: starter
+    ipAllowList: []
+
+  # Python 3.12 AI Microservice (Fraud Detection & Governance)
+  - type: web
+    name: aurix-ai
+    runtime: python
+    plan: standard
+    rootDir: services/ai
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: INTERNAL_SERVICE_TOKEN
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+
+  # Express / TypeScript Financial Core Backend
   - type: web
     name: aurix-backend
     runtime: node
-    plan: free
+    plan: standard
     rootDir: services/backend
     buildCommand: npm ci && npm run build
     startCommand: npm start
     envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: DATABASE_URL
+        fromDatabase:
+          name: aurix-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: aurix-redis
+          property: connectionString
+      - key: AI_SERVICE_URL
+        fromService:
+          type: web
+          name: aurix-ai
+          property: host
+      - key: AI_SERVICE_TOKEN
+        fromService:
+          type: web
+          name: aurix-ai
+          envVarKey: INTERNAL_SERVICE_TOKEN
       - key: JWT_SECRET
         generateValue: true
-      # Safe to commit — used only as the JWT "audience" checked against
-      # Google ID tokens, never a secret (see auth.routes.ts).
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@aurix.gold
+      - key: KYC_AUTO_APPROVE
+        value: "false"
       - key: GOOGLE_CLIENT_ID
         value: "148156861979-ua974fq9iatjv2gvfneh9cga49efb0mm.apps.googleusercontent.com"
       - key: CEREBRAS_API_KEY
@@ -46,15 +99,32 @@ services:
       - key: OPENAI_API_KEY
         sync: false
 
+  # Customer Web Wallet
   - type: web
     name: aurix-web
     runtime: node
-    plan: free
+    plan: standard
     rootDir: apps/web
     buildCommand: npm ci && npm run build
     startCommand: npm start -- -p $PORT
     envVars:
-      # Set to the aurix-backend service's URL once it's deployed, then
-      # redeploy — see the note at the top of this file.
       - key: NEXT_PUBLIC_API_URL
-        sync: false
+        fromService:
+          type: web
+          name: aurix-backend
+          property: host
+
+  # Operations & Compliance Admin Portal
+  - type: web
+    name: aurix-admin
+    runtime: node
+    plan: standard
+    rootDir: apps/admin
+    buildCommand: npm ci && npm run build
+    startCommand: npm start -- -p $PORT
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          type: web
+          name: aurix-backend
+          property: host
