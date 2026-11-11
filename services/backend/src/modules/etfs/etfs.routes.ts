@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ETF_CATALOG, findEtf, livePrice, isAvailableInCountry, type EtfCategory } from "../../data/etf-catalog.js";
 import { db, nextId, adjustBalance, getBalance, etfHoldingKey } from "../../data/mock-db.js";
 import { requireAuth } from "../../middleware/require-auth.js";
+import { requireKycVerified } from "../../middleware/require-kyc.js";
 import { ApiError } from "../../middleware/error-handler.js";
 
 export const etfsRouter = Router();
@@ -125,7 +126,7 @@ const buySchema = z.object({ fiatAmount: z.number().positive() });
 // Fractional market-order buy: real implementation routes this to a
 // brokerage partner (DriveWealth / Alpaca / Interactive Brokers) and
 // settles T+1/T+2; this mock settles instantly.
-etfsRouter.post("/:ticker/buy", requireAuth, (req, res, next) => {
+etfsRouter.post("/:ticker/buy", requireAuth, requireKycVerified, (req, res, next) => {
   try {
     const userId = req.auth!.sub;
     const def = findEtf(req.params.ticker);
@@ -183,7 +184,7 @@ etfsRouter.post("/:ticker/buy", requireAuth, (req, res, next) => {
 
 const sellSchema = z.object({ units: z.number().positive() });
 
-etfsRouter.post("/:ticker/sell", requireAuth, (req, res, next) => {
+etfsRouter.post("/:ticker/sell", requireAuth, requireKycVerified, (req, res, next) => {
   try {
     const userId = req.auth!.sub;
     const def = findEtf(req.params.ticker);

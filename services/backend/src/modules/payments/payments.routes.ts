@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { adjustBalance, getBalance, nextId, db } from "../../data/mock-db.js";
 import { requireAuth } from "../../middleware/require-auth.js";
+import { requireKycVerified } from "../../middleware/require-kyc.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import {
   consumePriceQuote,
@@ -53,7 +54,7 @@ const buySchema = z.object({
   quoteId: z.string().optional(),
 });
 
-paymentsRouter.post("/buy", requireAuth, (req, res) => {
+paymentsRouter.post("/buy", requireAuth, requireKycVerified, (req, res) => {
   const userId = req.auth!.sub;
   const { asset, fiatAmount, quoteId } = buySchema.parse(req.body);
 
@@ -102,7 +103,7 @@ const sellSchema = z.object({
   quoteId: z.string().optional(),
 });
 
-paymentsRouter.post("/sell", requireAuth, (req, res) => {
+paymentsRouter.post("/sell", requireAuth, requireKycVerified, (req, res) => {
   const userId = req.auth!.sub;
   const { asset, units, quoteId } = sellSchema.parse(req.body);
 

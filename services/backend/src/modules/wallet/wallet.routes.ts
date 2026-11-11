@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { db, getBalance, adjustBalance, nextId, type Asset } from "../../data/mock-db.js";
 import { requireAuth } from "../../middleware/require-auth.js";
+import { requireKycVerified } from "../../middleware/require-kyc.js";
 import { ApiError } from "../../middleware/error-handler.js";
 
 export const walletRouter = Router();
@@ -23,7 +24,7 @@ const transferSchema = z.object({
 // Internal wallet-to-wallet transfer only. AURIX does not move real
 // money/metal here — this adjusts the platform-state entitlement ledger;
 // a production system reconciles this against partner APIs.
-walletRouter.post("/transfer", requireAuth, (req, res) => {
+walletRouter.post("/transfer", requireAuth, requireKycVerified, (req, res) => {
   const { toEmail, asset, amount } = transferSchema.parse(req.body);
   const fromUserId = req.auth!.sub;
 

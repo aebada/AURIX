@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { createApp } from "../../../app.js";
+import { db } from "../../../data/mock-db.js";
 
 describe("Server-authoritative pricing (RISK-01)", () => {
   const app = createApp();
@@ -12,6 +13,7 @@ describe("Server-authoritative pricing (RISK-01)", () => {
       fullName: "Attacker",
     });
     const token = reg.body.token;
+    db.users.get(reg.body.user.id)!.kycStatus = "verified";
 
     // Fund $100 fiat via topup
     await request(app)
@@ -37,6 +39,7 @@ describe("Server-authoritative pricing (RISK-01)", () => {
       fullName: "Gold Trader",
     });
     const token = reg.body.token;
+    db.users.get(reg.body.user.id)!.kycStatus = "verified";
 
     await request(app)
       .post("/payments/topup")
@@ -71,7 +74,9 @@ describe("Server-authoritative pricing (RISK-01)", () => {
 
   it("blocks direct fiat top-up in production unless ALLOW_DEV_TOPUP=true", async () => {
     const prevEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.JWT_SECRET;
     process.env.NODE_ENV = "production";
+    process.env.JWT_SECRET = "production-super-secret-key-32-chars-min";
     delete process.env.ALLOW_DEV_TOPUP;
 
     const reg = await request(app).post("/auth/register").send({
@@ -90,5 +95,7 @@ describe("Server-authoritative pricing (RISK-01)", () => {
     expect(topupRes.body.error).toMatch(/Direct fiat topup is disabled in production/i);
 
     process.env.NODE_ENV = prevEnv;
+    if (prevSecret !== undefined) process.env.JWT_SECRET = prevSecret;
+    else delete process.env.JWT_SECRET;
   });
 });

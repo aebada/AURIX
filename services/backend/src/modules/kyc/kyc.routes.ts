@@ -16,14 +16,17 @@ kycRouter.post("/submit", requireAuth, (req, res) => {
   user.kycStatus = "pending";
   db.users.set(user.id, user);
 
-  // Simulate an async provider callback approving the user shortly after.
-  setTimeout(() => {
-    const current = db.users.get(user.id);
-    if (current && current.kycStatus === "pending") {
-      current.kycStatus = "verified";
-      db.users.set(current.id, current);
-    }
-  }, 3000);
+  // Simulate an async provider callback approving the user shortly after (dev/demo only).
+  // In production, real webhooks from KYC providers update status.
+  if (process.env.KYC_AUTO_APPROVE === "true") {
+    setTimeout(() => {
+      const current = db.users.get(user.id);
+      if (current && current.kycStatus === "pending") {
+        current.kycStatus = "verified";
+        db.users.set(current.id, current);
+      }
+    }, 3000);
+  }
 
   res.status(202).json({ kycStatus: user.kycStatus });
 });
