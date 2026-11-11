@@ -36,8 +36,11 @@ function inquiryEndpoint(): string | null {
   if (typeof process !== "undefined" && process.env.NEXT_PUBLIC_INQUIRY_API_URL) {
     return process.env.NEXT_PUBLIC_INQUIRY_API_URL;
   }
-  if (USE_PHP_AUTH) return "/auth/investor-inquiry.php";
-  return null;
+  const apiBase =
+    typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL
+      ? process.env.NEXT_PUBLIC_API_URL
+      : "http://localhost:4000";
+  return `${apiBase}/inquiries`;
 }
 
 export function readLocalInquiries(): StoredInquiry[] {

@@ -5,9 +5,27 @@ import { z } from "zod";
 import { db, nextId } from "../../data/mock-db.js";
 import { hashPassword, verifyPassword } from "../../lib/password.js";
 import { signToken } from "../../lib/jwt.js";
+import { requireAuth } from "../../middleware/require-auth.js";
 import { ApiError } from "../../middleware/error-handler.js";
 
 export const authRouter = Router();
+
+export function setAuthCookie(res: any, token: string) {
+  res.cookie("aurix_access_token", token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+}
+
+interface HandoffEntry {
+  userId: string;
+  token: string;
+  expiresAt: number;
+}
+const handoffCodes = new Map<string, HandoffEntry>();
 
 const registerSchema = z.object({
   email: z.string().email(),
@@ -38,6 +56,7 @@ authRouter.post("/register", (req, res) => {
   db.usersByEmail.set(user.email, id);
 
   const token = signToken({ sub: id, email: user.email });
+  setAuthCookie(res, token);
   res.status(201).json({
     token,
     user: { id, email: user.email, fullName, kycStatus: user.kycStatus, role: user.role },
@@ -59,6 +78,7 @@ authRouter.post("/login", (req, res) => {
   }
 
   const token = signToken({ sub: user.id, email: user.email });
+  setAuthCookie(res, token);
   res.json({
     token,
     user: {
@@ -124,6 +144,7 @@ authRouter.post("/google", async (req, res, next) => {
     }
 
     const token = signToken({ sub: user.id, email: user.email });
+    setAuthCookie(res, token);
     res.json({
       token,
       user: {
@@ -137,4 +158,60 @@ authRouter.post("/google", async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+authRouter.get("/me", requireAuth, (req, res) => {
+  const user = db.users.get(req.auth!.sub);
+  if (!user) throw new ApiError(404, "User not found");
+  res.json({
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      kycStatus: user.kycStatus,
+      role: user.role,
+    },
+  });
+});
+
+authRouter.post("/logout", (req, res) => {
+  res.clearCookie("aurix_access_token", { path: "/" });
+  res.json({ success: true });
+});
+
+authRouter.post("/handoff-code", requireAuth, (req, res) => {
+  const code = `ho_${randomBytes(24).toString("hex")}`;
+  const token = signToken({ sub: req.auth!.sub, email: req.auth!.email });
+  handoffCodes.set(code, {
+    userId: req.auth!.sub,
+    token,
+    expiresAt: Date.now() + 60_000,
+  });
+  res.status(201).json({ code, expiresIn: 60 });
+});
+
+const exchangeSchema = z.object({ code: z.string().min(1) });
+
+authRouter.post("/exchange-code", (req, res) => {
+  const { code } = exchangeSchema.parse(req.body);
+  const entry = handoffCodes.get(code);
+  if (!entry || entry.expiresAt < Date.now()) {
+    handoffCodes.delete(code);
+    throw new ApiError(400, "Invalid or expired handoff code");
+  }
+  handoffCodes.delete(code); // one-time use
+  const user = db.users.get(entry.userId);
+  if (!user) throw new ApiError(404, "User not found");
+
+  setAuthCookie(res, entry.token);
+  res.json({
+    token: entry.token,
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      kycStatus: user.kycStatus,
+      role: user.role,
+    },
+  });
 });
