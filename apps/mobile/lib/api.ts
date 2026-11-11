@@ -97,6 +97,18 @@ export const paymentsApi = {
       { method: "POST", body: JSON.stringify({ amount }) },
       token,
     ),
+  depositIntent: (token: string, amountCents: number, currency = "EUR") =>
+    request<{ intent: { intentId: string; clientSecret: string } }>(
+      "/payments/deposit-intent",
+      { method: "POST", body: JSON.stringify({ amountCents, currency }) },
+      token,
+    ),
+  payout: (token: string, amountCents: number, destinationIban: string, currency = "EUR") =>
+    request<{ payout: any; balance: WalletBalance }>(
+      "/payments/payout",
+      { method: "POST", body: JSON.stringify({ amountCents, destinationIban, currency }) },
+      token,
+    ),
   buy: (
     token: string,
     asset: "GOLD" | "SILVER",
@@ -130,8 +142,33 @@ export interface MarketPrices {
   eurUsd: number;
 }
 
+export interface EtfProduct {
+  ticker: string;
+  name: string;
+  pricePerShareUsd: number;
+  goldWeightGrams: number;
+  silverWeightGrams: number;
+  expenseRatioPct: number;
+}
+
 export const marketApi = {
   prices: () => request<{ asOf: string; prices: MarketPrices }>("/market-data/prices"),
+};
+
+export const etfsApi = {
+  list: () => request<{ etfs: EtfProduct[] }>("/etfs"),
+  buy: (token: string, ticker: string, shares: number) =>
+    request<{ transaction: Transaction }>(
+      `/etfs/${ticker}/buy`,
+      { method: "POST", body: JSON.stringify({ shares }) },
+      token,
+    ),
+  sell: (token: string, ticker: string, shares: number) =>
+    request<{ transaction: Transaction }>(
+      `/etfs/${ticker}/sell`,
+      { method: "POST", body: JSON.stringify({ shares }) },
+      token,
+    ),
 };
 
 export interface ChatReply {
@@ -156,6 +193,8 @@ export const kycApi = {
   status: (token: string) => request<{ kycStatus: string }>("/kyc/status", {}, token),
   submit: (token: string) =>
     request<{ kycStatus: string }>("/kyc/submit", { method: "POST" }, token),
+  sdkToken: (token: string) =>
+    request<{ session: { token: string; applicantId: string } }>("/kyc/sdk-token", { method: "POST" }, token),
 };
 
 export const usersApi = {
@@ -166,4 +205,9 @@ export const usersApi = {
       { method: "POST", body: JSON.stringify({ taxId }) },
       token,
     ),
+};
+
+export const reserveApi = {
+  por: () => request<{ report: any }>("/reserve/por"),
+  verifyBalance: (token: string) => request<{ proof: any }>("/reserve/verify-balance", {}, token),
 };
