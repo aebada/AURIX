@@ -13,6 +13,7 @@ import { etfsRouter } from "./modules/etfs/etfs.routes.js";
 import { inquiriesRouter } from "./modules/inquiries/inquiries.routes.js";
 import { insightsRouter } from "./modules/insights/insights.routes.js";
 import { gaasRouter, adminGaasRouter } from "./modules/gaas/gaas.routes.js";
+import { reserveRouter } from "./modules/reserve/reserve.routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
 
 export function createApp() {
@@ -39,6 +40,7 @@ export function createApp() {
   app.use("/insights", insightsRouter);
   app.use("/gaas", gaasRouter);
   app.use("/admin/gaas", adminGaasRouter);
+  app.use("/reserve", reserveRouter);
 
   app.use(errorHandler);
 
