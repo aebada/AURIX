@@ -37,6 +37,8 @@ function uid(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+
 function defaultState(): GoldServiceState {
   return {
     locations: SEED_LOCATIONS,
@@ -175,6 +177,25 @@ export function GoldServiceProvider({ children }: { children: ReactNode }) {
     const onChange = () => setState(readState());
     window.addEventListener(CHANGE_EVENT, onChange);
     window.addEventListener("storage", onChange);
+
+    // Sync locations from backend API if available
+    fetch(`${API_URL}/gaas/locations`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.locations) && data.locations.length > 0) {
+          const current = readState();
+          const known = new Set(data.locations.map((l: any) => l.id));
+          const merged = [
+            ...data.locations,
+            ...current.locations.filter((l) => !known.has(l.id)),
+          ];
+          const next = { ...current, locations: merged };
+          writeState(next);
+          setState(next);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       window.removeEventListener(CHANGE_EVENT, onChange);
       window.removeEventListener("storage", onChange);

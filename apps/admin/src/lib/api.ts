@@ -103,6 +103,23 @@ export interface GovernanceProposal {
   createdAt: string;
 }
 
+export interface GaaSTransfer {
+  id: string;
+  metal: "gold" | "silver";
+  grams: number;
+  fulfillment: string;
+  originCountry: string;
+  destinationCountry: string;
+  locationId: string;
+  locationName?: string;
+  recipientName: string;
+  recipientPhone: string;
+  complianceStatus: "cleared" | "manual_review" | "rejected";
+  redemptionCode: string;
+  status: "paid" | "ready" | "completed" | "cancelled";
+  createdAt: string;
+}
+
 export const adminApi = {
   users: (token: string) => request<{ users: AdminUser[] }>("/admin/users", {}, token),
   transactions: (token: string) =>
@@ -155,4 +172,20 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify({ decision }) },
       token,
     ),
+  gaasTransfers: (token: string) =>
+    request<{ transfers: GaaSTransfer[] }>("/admin/gaas/transfers", {}, token),
+  gaasComplianceDecision: (token: string, transferId: string, decision: "cleared" | "rejected") =>
+    request<{ transfer: GaaSTransfer }>(
+      `/admin/gaas/transfers/${transferId}/compliance`,
+      { method: "POST", body: JSON.stringify({ decision }) },
+      token,
+    ),
+  gaasApplicationDecision: (token: string, appId: string, decision: "approved" | "rejected") =>
+    request<{ application: any }>(
+      `/admin/gaas/applications/${appId}/decision`,
+      { method: "POST", body: JSON.stringify({ decision }) },
+      token,
+    ),
+  gaasSettings: (token: string) =>
+    request<{ settings: any }>("/admin/gaas/settings", {}, token),
 };
