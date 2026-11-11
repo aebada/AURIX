@@ -7,6 +7,12 @@
 // so the API surface is realistic, without any real provider integration.
 
 import { hashPassword } from "../lib/password.js";
+import {
+  gramsToBpc,
+  bpcToGrams,
+  fiatToCents,
+  centsToFiat,
+} from "../db/ledger-service.js";
 
 export type Asset = "GOLD" | "SILVER" | "FIAT";
 
@@ -33,9 +39,10 @@ export interface User {
 export interface WalletBalance {
   userId: string;
   asset: Asset;
-  // Smallest atomic unit: 0.0001g for GOLD/SILVER (see docs/PRODUCT_PLAN.md
+  // Smallest atomic unit: 0.0001g for GOLD/SILVER (1 BPC = 0.0001g, see docs/PRODUCT_PLAN.md
   // "Gold Tokenization Model"), minor units (cents) for FIAT.
   balance: number;
+  balanceAtomic?: string;
 }
 
 export interface Transaction {
@@ -138,15 +145,38 @@ export function balanceKey(userId: string, asset: Asset): string {
 export function getBalance(userId: string, asset: Asset): WalletBalance {
   const key = balanceKey(userId, asset);
   const existing = db.balances.get(key);
-  if (existing) return existing;
-  const created: WalletBalance = { userId, asset, balance: 0 };
+  if (existing) {
+    existing.balanceAtomic =
+      asset === "FIAT"
+        ? fiatToCents(existing.balance).toString()
+        : gramsToBpc(existing.balance).toString();
+    return existing;
+  }
+  const created: WalletBalance = {
+    userId,
+    asset,
+    balance: 0,
+    balanceAtomic: "0",
+  };
   db.balances.set(key, created);
   return created;
 }
 
 export function adjustBalance(userId: string, asset: Asset, delta: number) {
   const bal = getBalance(userId, asset);
-  bal.balance += delta;
+  if (asset === "FIAT") {
+    const currentCents = fiatToCents(bal.balance);
+    const deltaCents = fiatToCents(delta);
+    const newCents = currentCents + deltaCents;
+    bal.balance = centsToFiat(newCents);
+    bal.balanceAtomic = newCents.toString();
+  } else {
+    const currentBpc = gramsToBpc(bal.balance);
+    const deltaBpc = gramsToBpc(delta);
+    const newBpc = currentBpc + deltaBpc;
+    bal.balance = bpcToGrams(newBpc);
+    bal.balanceAtomic = newBpc.toString();
+  }
   db.balances.set(balanceKey(userId, asset), bal);
   return bal;
 }
