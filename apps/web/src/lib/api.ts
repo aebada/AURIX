@@ -98,16 +98,28 @@ export const paymentsApi = {
       { method: "POST", body: JSON.stringify({ amount }) },
       token,
     ),
-  buy: (token: string, asset: "GOLD" | "SILVER", fiatAmount: number, pricePerUnit: number) =>
+  buy: (
+    token: string,
+    asset: "GOLD" | "SILVER",
+    fiatAmount: number,
+    pricePerUnit?: number,
+    quoteId?: string,
+  ) =>
     request<{ transaction: Transaction }>(
       "/payments/buy",
-      { method: "POST", body: JSON.stringify({ asset, fiatAmount, pricePerUnit }) },
+      { method: "POST", body: JSON.stringify({ asset, fiatAmount, pricePerUnit, quoteId }) },
       token,
     ),
-  sell: (token: string, asset: "GOLD" | "SILVER", units: number, pricePerUnit: number) =>
+  sell: (
+    token: string,
+    asset: "GOLD" | "SILVER",
+    units: number,
+    pricePerUnit?: number,
+    quoteId?: string,
+  ) =>
     request<{ transaction: Transaction }>(
       "/payments/sell",
-      { method: "POST", body: JSON.stringify({ asset, units, pricePerUnit }) },
+      { method: "POST", body: JSON.stringify({ asset, units, pricePerUnit, quoteId }) },
       token,
     ),
 };

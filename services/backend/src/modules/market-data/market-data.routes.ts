@@ -1,11 +1,12 @@
 import { Router } from "express";
+import { z } from "zod";
+import {
+  createPriceQuote,
+  getServerSpotPriceUsdPerGram,
+} from "./quote-service.js";
 
 export const marketDataRouter = Router();
 
-// Mock market data: real implementation aggregates LBMA / metal price
-// APIs, FX APIs, and crypto/stock exchange feeds (see
-// docs/PRODUCT_PLAN.md 4.5 and 5). Prices below jitter slightly per
-// request to simulate a live feed without any external dependency.
 const basePrices = {
   GOLD_USD_PER_GRAM: 87.42,
   SILVER_USD_PER_GRAM: 1.03,
@@ -28,4 +29,15 @@ marketDataRouter.get("/prices", (_req, res) => {
       eurUsd: jitter(basePrices.EUR_USD, 0.0005),
     },
   });
+});
+
+const quoteRequestSchema = z.object({
+  asset: z.enum(["GOLD", "SILVER"]),
+  side: z.enum(["buy", "sell"]),
+});
+
+marketDataRouter.post("/quotes", (req, res) => {
+  const { asset, side } = quoteRequestSchema.parse(req.body);
+  const quote = createPriceQuote({ asset, side });
+  res.status(201).json({ quote });
 });
