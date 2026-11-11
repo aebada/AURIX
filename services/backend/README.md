@@ -18,22 +18,36 @@ cp .env.example .env
 npm run dev      # http://localhost:4000
 ```
 
-## What's implemented (mock)
+## What's implemented
 
-- `POST /auth/register`, `POST /auth/login` — email/password, returns a JWT
-- `GET /users/me`
-- `POST /kyc/submit`, `GET /kyc/status` — auto-"approves" after a few seconds; no real provider
-- `GET /wallet`, `POST /wallet/transfer`, `GET /wallet/transactions`
-- `GET /market-data/prices` — jittered static prices, not a live feed
-- `POST /payments/topup` (dev-only fiat top-up), `POST /payments/buy`, `POST /payments/sell`
-- `GET /admin/users`, `GET /admin/transactions`, `GET /admin/kyc-queue` — **not** access-controlled yet
+- **Auth & Session Management (`/auth/*`):**
+  - `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `POST /auth/logout`, `GET /auth/me`
+  - Dual Bearer JWT header + `HttpOnly; SameSite=Lax` cookie (`aurix_access_token`)
+  - Short-lived OAuth handoff code exchange (`POST /auth/handoff-code`, `POST /auth/exchange-code`)
+  - Strict production `JWT_SECRET` requirement & env-gated bootstrap admin (`RISK-02`)
+- **Double-Entry Atomic BPC Ledger (`/db/*`, `/wallet/*`):**
+  - Drizzle ORM schema with PostgreSQL (`DATABASE_URL`) or in-process PGlite fallback
+  - Integer atomic BPC units (`1 BPC = 0.0001g`, `10,000 BPC = 1g`) and fiat minor cents (`100 = $1.00`) preventing float drift
+  - Double-entry balance invariant validation ($\sum \text{DEBIT} == \sum \text{CREDIT}$) and idempotency keys
+- **Server-Authoritative Pricing & Quote Locks (`/market-data/*`, `/payments/*`):**
+  - `POST /market-data/quotes` generates 30s TTL HMAC quotes (`RISK-01`)
+  - Client-supplied prices on `POST /payments/buy` and `POST /payments/sell` are discarded
+  - `POST /payments/topup` blocked in production (`ALLOW_DEV_TOPUP=true` required) (`RISK-04`)
+- **KYC Enforcement Middleware (`/middleware/require-kyc.ts`):**
+  - Gating `POST /payments/buy`, `/payments/sell`, `/wallet/transfer`, `/etfs/:ticker/buy`, `/etfs/:ticker/sell` with 403 on unverified accounts (`RISK-07`)
+  - Configurable auto-approval timer (`KYC_AUTO_APPROVE=true`)
+- **Inquiry Intake API (`/inquiries`):**
+  - Unified intake for website investor, partner, business, contact, and waitlist submissions (`ADR-001`)
+- **Role-Based Access Control (`requireRole`):**
+  - Role hierarchy: `user` < `support` < `admin` < `super_admin`
+- **ETF Catalog & Orders (`/etfs/*`):**
+  - UCITS & US ETF catalog, live quotes, fractional buy/sell order tracking, watchlists
 
 ## What's explicitly not here yet
 
-- A real database (PostgreSQL) and cache (Redis) — see planned stack below
-- Any real vault, payment, crypto, broker, or KYC provider integration
-- Role-based access control on the admin routes
-- The AI/risk service (see `services/ai`)
+- Third-party licensed partner integrations (SumSub KYC, Stripe/Tap PSP, BullionVault PoR, DriveWealth broker) — scheduled for Stage 3
+- AI service integration (`services/ai` fraud scoring & governance) — scheduled for Stage 2
+- Redis cache cluster (currently in-memory quote & handoff stores)
 
 ## Planned services (per `docs/PRODUCT_PLAN.md` section 3 and 6)
 

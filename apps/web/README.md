@@ -33,13 +33,9 @@ Overview to top up fiat and buy gold against the mock ledger.
 
 ## What's implemented (live via services/backend)
 
-- **Auth** — register/login backed by real JWTs; session persisted in
-  `localStorage`, gates the whole dashboard route group (`(dashboard)`)
-- **Overview** (`/`) — real wallet balances, computed USD allocation using
-  live mock market prices, recent transactions, and quick actions (top up
-  fiat, buy gold) that call `services/backend` directly
-- **Transactions** (`/transactions`) — full transaction history from the
-  wallet ledger, including partner references
+- **Auth** — register/login backed by real JWTs and `HttpOnly` cookies (`aurix_access_token`); session persisted in `localStorage` / cookie, gates the whole dashboard route group (`(dashboard)`)
+- **Overview** (`/`) — real wallet balances (with atomic BPC integer precision), computed USD allocation using live market quotes (`POST /market-data/quotes` with 30s TTL locks), recent transactions, and quick actions (top up fiat, buy gold) that call `services/backend` directly
+- **Transactions** (`/transactions`) — full transaction history from the double-entry BPC wallet ledger, including partner references
 
 ## What's still mock data
 

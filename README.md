@@ -37,12 +37,12 @@ assets/      Brand assets (logo, mark)
 
 | App/service | Runs | Talks to other services | Auth |
 |---|---|---|---|
-| `apps/website` | ✅ | n/a (static) | n/a |
-| `apps/mobile` | ✅ | ❌ mock data only | ❌ |
-| `apps/web` | ✅ | ✅ Overview/Transactions live via `services/backend`; Statements/Business/Partners still mock | ✅ real JWT login/register |
-| `apps/admin` | ✅ | ❌ mock data only | ❌ (wide open — see its README) |
-| `services/backend` | ✅ | ❌ no real vault/payment/KYC provider | ✅ JWT (dev-only secret) |
-| `services/ai` | ✅ | n/a (called by backend, not yet wired) | ❌ (open) |
+| `apps/website` | ✅ | ✅ Talks to `services/backend` `/inquiries` (contact, waitlist, investor, partner) | n/a |
+| `apps/mobile` | ✅ | ❌ mock data (Expo + expo-router) | ❌ |
+| `apps/web` | ✅ | ✅ Overview/Transactions live via `services/backend`; Statements/Business/Partners still mock | ✅ JWT + HttpOnly cookie auth |
+| `apps/admin` | ✅ | ❌ mock data (Next.js operations portal) | ❌ (RBAC middleware ready in backend) |
+| `services/backend` | ✅ | ✅ Drizzle ORM double-entry BPC ledger (PG/PGlite), 30s quote locks, KYC guards | ✅ JWT + HttpOnly cookies + handoff codes |
+| `services/ai` | ✅ | n/a (called by backend, wired in Stage 2) | ❌ (internal token in Stage 2) |
 
 `apps/web` is now wired up to `services/backend` for auth, wallet
 balances, and transactions — run both together locally (see the Web

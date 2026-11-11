@@ -1,7 +1,8 @@
 # AURIX Mobile App (Primary Product)
 
 Expo + expo-router (file-based routing) app. Currently **mock data only** —
-not yet wired up to `services/backend`.
+scheduled for network wiring to `services/backend` in Stage 3 (`F-304`).
+Note: Orphaned Flutter build metadata has been pruned (`ADR-002`); Expo/React Native is the sole mobile platform.
 
 Per `docs/MOBILE_UX.md`, this is the primary daily-use product: multi-wallet
 (gold/silver/fiat), buy/sell, NFC/QR/P2P payments, transaction history,

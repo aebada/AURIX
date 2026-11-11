@@ -29,9 +29,7 @@ Mock data lives in `src/lib/mock-data.ts`.
 
 ## What's explicitly not here yet
 
-- **Any authentication or role-based access control** — this is the most
-  important gap; do not deploy this anywhere reachable until it's fixed
-- Any network call to `services/backend` or `services/ai`
-- Working approve/reject/generate actions (buttons are inert)
-- Fee configuration and jurisdiction rule engine (mentioned in the product
-  plan, not built yet)
+- **Direct UI integration with backend RBAC** — backend now implements role-based access control (`require-role.ts`) with `support`, `admin`, and `super_admin` levels; admin portal UI wiring is scheduled for Stage 2
+- Real-time network calls to `services/backend` and `services/ai` (scheduled for Stage 2)
+- Working approve/reject/generate actions (buttons currently trigger local mock state)
+- Fee configuration and jurisdiction rule engine (mentioned in the product plan)
