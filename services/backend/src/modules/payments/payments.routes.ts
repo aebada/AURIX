@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { adjustBalance, getBalance, nextId, db } from "../../data/mock-db.js";
+import { adjustBalance, getBalance, nextId, db, updateMetalOrder } from "../../data/mock-db.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireKycVerified } from "../../middleware/require-kyc.js";
 import { ApiError } from "../../middleware/error-handler.js";
@@ -144,6 +144,17 @@ paymentsRouter.post("/webhook", (req, res) => {
       createdAt: new Date().toISOString(),
     };
     db.transactions.push(transaction);
+
+    const metalOrderId = payment.metadata?.metalOrderId || payment.metadata?.orderId;
+    if (metalOrderId) {
+      const metalOrder = db.metalOrders.find((o) => o.id === metalOrderId);
+      if (metalOrder && metalOrder.status === "quoted") {
+        updateMetalOrder(metalOrder.id, {
+          status: "paid",
+          note: "Fiat reservation paid via PSP webhook — allocation pending certification. Never mints BPC from webhook.",
+        });
+      }
+    }
 
     return res.status(200).json({ ok: true, credited: fiatAmount, userId });
   }

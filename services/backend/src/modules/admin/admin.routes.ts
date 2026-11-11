@@ -5,6 +5,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { evaluateGovernanceProposal } from "../../lib/ai-service-client.js";
+import { metalOrdersRouter } from "../metal-orders/metal-orders.routes.js";
 
 export const adminRouter = Router();
 
@@ -243,3 +244,5 @@ adminRouter.put(
 adminRouter.get("/audit-logs", requireAuth, requireRole("admin"), (_req, res) => {
   res.json({ logs: db.adminAuditLogs.slice(0, 200) });
 });
+
+adminRouter.use("/metal-orders", metalOrdersRouter);

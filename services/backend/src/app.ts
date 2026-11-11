@@ -21,6 +21,7 @@ import { loansRouter } from "./modules/loans/loans.routes.js";
 import { snblRouter } from "./modules/snbl/snbl.routes.js";
 import { statementsRouter } from "./modules/statements/statements.routes.js";
 import { partnerKeysRouter } from "./modules/partner-keys/partner-keys.routes.js";
+import { ordersRouter } from "./modules/metal-orders/metal-orders.routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
 
 export function createApp() {
@@ -55,6 +56,7 @@ export function createApp() {
   app.use("/snbl", snblRouter);
   app.use("/statements", statementsRouter);
   app.use("/partner-keys", partnerKeysRouter);
+  app.use("/orders", ordersRouter);
 
   app.use(errorHandler);
 
