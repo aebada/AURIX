@@ -8,6 +8,7 @@ import {
   consumePriceQuote,
   getServerSpotPriceUsdPerGram,
 } from "../market-data/quote-service.js";
+import { pspAdapter, type PspWebhookEvent } from "../../adapters/psp.adapter.js";
 
 export const paymentsRouter = Router();
 
@@ -15,8 +16,7 @@ const topupSchema = z.object({
   amount: z.number().positive(),
 });
 
-// Dev/testing only: simulates a Stripe/PayPal/Tap top-up webhook.
-// Gated in production (RISK-04).
+// Dev/testing only: simulates a direct fiat top-up. Gated in production (RISK-04).
 paymentsRouter.post("/topup", requireAuth, (req, res) => {
   if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEV_TOPUP !== "true") {
     throw new ApiError(403, "Direct fiat topup is disabled in production");
@@ -41,6 +41,114 @@ paymentsRouter.post("/topup", requireAuth, (req, res) => {
   db.transactions.push(transaction);
 
   res.status(201).json({ transaction, balance: getBalance(userId, "FIAT") });
+});
+
+// Production: Create a Payment Intent via licensed PSP (Stripe/Tap)
+const depositIntentSchema = z.object({
+  amountCents: z.number().int().positive(),
+  currency: z.string().default("EUR"),
+  provider: z.enum(["stripe", "tap"]).optional(),
+});
+
+paymentsRouter.post("/deposit-intent", requireAuth, async (req, res) => {
+  const userId = req.auth!.sub;
+  const parsed = depositIntentSchema.parse(req.body);
+
+  const intent = await pspAdapter.createDepositIntent({
+    userId,
+    amountCents: parsed.amountCents,
+    currency: parsed.currency,
+    provider: parsed.provider,
+  });
+
+  res.status(201).json({ intent });
+});
+
+// Production: Request Bank/IBAN Payout
+const payoutSchema = z.object({
+  amountCents: z.number().int().positive(),
+  currency: z.string().default("EUR"),
+  destinationIban: z.string().min(15),
+});
+
+paymentsRouter.post("/payout", requireAuth, requireKycVerified, async (req, res) => {
+  const userId = req.auth!.sub;
+  const parsed = payoutSchema.parse(req.body);
+  const requestedFiat = parsed.amountCents / 100;
+
+  const currentFiat = getBalance(userId, "FIAT");
+  if (currentFiat.balance < requestedFiat) {
+    throw new ApiError(400, "Insufficient fiat balance for payout");
+  }
+
+  // Deduct fiat balance
+  adjustBalance(userId, "FIAT", -requestedFiat);
+
+  const payout = await pspAdapter.createPayout({
+    userId,
+    amountCents: parsed.amountCents,
+    currency: parsed.currency,
+    destinationIban: parsed.destinationIban,
+  });
+
+  const transaction = {
+    id: nextId("txn"),
+    type: "transfer" as const,
+    fromUserId: userId,
+    asset: "FIAT" as const,
+    amount: requestedFiat,
+    fee: 0,
+    status: "settled" as const,
+    partnerReference: payout.payoutId,
+    createdAt: new Date().toISOString(),
+  };
+  db.transactions.push(transaction);
+
+  res.status(201).json({
+    payout,
+    transaction,
+    balance: getBalance(userId, "FIAT"),
+  });
+});
+
+// Production: Signed PSP Webhook (Stripe/Tap callbacks)
+paymentsRouter.post("/webhook", (req, res) => {
+  const signature = (req.headers["stripe-signature"] || req.headers["x-psp-signature"]) as string;
+  const rawBody = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
+
+  if (!pspAdapter.verifyWebhookSignature(rawBody, signature)) {
+    throw new ApiError(401, "Invalid PSP webhook signature");
+  }
+
+  const event = (typeof req.body === "string" ? JSON.parse(req.body) : req.body) as PspWebhookEvent;
+
+  if (event.type === "payment_intent.succeeded") {
+    const payment = event.data.object;
+    const userId = payment.metadata?.aurixUserId || payment.metadata?.userId;
+    if (!userId) {
+      throw new ApiError(400, "Missing user reference in payment intent metadata");
+    }
+
+    const fiatAmount = Number((payment.amount / 100).toFixed(2));
+    adjustBalance(userId, "FIAT", fiatAmount);
+
+    const transaction = {
+      id: nextId("txn"),
+      type: "deposit" as const,
+      toUserId: userId,
+      asset: "FIAT" as const,
+      amount: fiatAmount,
+      fee: 0,
+      status: "settled" as const,
+      partnerReference: payment.id,
+      createdAt: new Date().toISOString(),
+    };
+    db.transactions.push(transaction);
+
+    return res.status(200).json({ ok: true, credited: fiatAmount, userId });
+  }
+
+  res.status(200).json({ ok: true, ignored: event.type });
 });
 
 const SPREAD_PCT = 0.005;
