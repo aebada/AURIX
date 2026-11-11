@@ -97,22 +97,35 @@ export const db: Db = {
   etfWatchlists: new Map(),
 };
 
-// Bootstrap account so apps/admin is reachable at all on a fresh instance —
-// there's no other way to create the first super_admin, since every other
-// registration path (auth.routes.ts) defaults new users to "user". This is
-// a demo credential for an in-memory store that resets on every restart,
-// not a production secret; a real deployment would provision this out of
-// band instead of shipping it in source.
-db.users.set("usr_bootstrap_admin", {
-  id: "usr_bootstrap_admin",
-  email: "admin@aurix.com",
-  passwordHash: hashPassword("AurixAdmin!2026"),
-  fullName: "AURIX Super Admin",
-  createdAt: new Date(0).toISOString(),
-  kycStatus: "verified",
-  role: "super_admin",
-});
-db.usersByEmail.set("admin@aurix.com", "usr_bootstrap_admin");
+export function shouldSeedBootstrapAdmin(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.NODE_ENV === "production") {
+    return Boolean(env.BOOTSTRAP_ADMIN_PASSWORD);
+  }
+  return true;
+}
+
+export function seedBootstrapAdmin(env: NodeJS.ProcessEnv = process.env): void {
+  if (!shouldSeedBootstrapAdmin(env)) {
+    return;
+  }
+
+  const email = (env.BOOTSTRAP_ADMIN_EMAIL ?? "admin@aurix.com").toLowerCase();
+  const password = env.BOOTSTRAP_ADMIN_PASSWORD ?? "AurixAdmin!2026";
+
+  db.users.set("usr_bootstrap_admin", {
+    id: "usr_bootstrap_admin",
+    email,
+    passwordHash: hashPassword(password),
+    fullName: "AURIX Super Admin",
+    createdAt: new Date(0).toISOString(),
+    kycStatus: "verified",
+    role: "super_admin",
+  });
+  db.usersByEmail.set(email, "usr_bootstrap_admin");
+}
+
+// Initial seed
+seedBootstrapAdmin();
 
 export function etfHoldingKey(userId: string, ticker: string): string {
   return `${userId}:${ticker}`;

@@ -1,8 +1,18 @@
 import jwt from "jsonwebtoken";
 
-// Placeholder secret for local/dev use only — production must load this
-// from a real secrets manager, never a committed default.
-const JWT_SECRET = process.env.JWT_SECRET ?? "aurix-dev-secret-do-not-use-in-production";
+export function getJwtSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const isProd = env.NODE_ENV === "production";
+  const secret = env.JWT_SECRET;
+
+  if (isProd) {
+    if (!secret || secret === "dev-only-secret-change-in-prod" || secret === "aurix-dev-secret-do-not-use-in-production") {
+      throw new Error("JWT_SECRET must be set to a secure secret in production");
+    }
+    return secret;
+  }
+
+  return secret ?? "aurix-dev-secret-do-not-use-in-production";
+}
 
 export interface AuthTokenPayload {
   sub: string; // user id
@@ -10,9 +20,11 @@ export interface AuthTokenPayload {
 }
 
 export function signToken(payload: AuthTokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: "12h" });
+  const secret = getJwtSecret();
+  return jwt.sign(payload, secret, { expiresIn: "12h" });
 }
 
 export function verifyToken(token: string): AuthTokenPayload {
-  return jwt.verify(token, JWT_SECRET) as AuthTokenPayload;
+  const secret = getJwtSecret();
+  return jwt.verify(token, secret) as AuthTokenPayload;
 }
