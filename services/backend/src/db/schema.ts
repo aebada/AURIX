@@ -56,3 +56,36 @@ export const inquiries = pgTable("inquiries", {
   status: text("status").notNull().default("new"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// London connector order machine (Phase A scaffolding)
+export const metalOrdersTable = pgTable("metal_orders", {
+  id: text("id").primaryKey(),
+  userId: text("user_id"),
+  metal: text("metal").notNull(), // gold | silver
+  grams: numeric("grams").notNull(),
+  fiatAmount: numeric("fiat_amount").notNull(),
+  fiatCurrency: text("fiat_currency").notNull().default("EUR"),
+  status: text("status").notNull().default("quoted"), // quoted | paid | allocated | minted | settled | cancelled | failed
+  quoteId: text("quote_id"),
+  custodyAllocationId: text("custody_allocation_id"),
+  liveMint: text("live_mint").notNull().default("false"),
+  practice: text("practice").notNull().default("true"),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Phase C ingest shape only — write-blocked while RESERVE_LIVE=false
+export const reserveLedgerEntriesTable = pgTable("reserve_ledger_entries", {
+  id: text("id").primaryKey(),
+  asOf: timestamp("as_of", { withTimezone: true }).notNull(),
+  goldGrams: numeric("gold_grams").notNull().default("0"),
+  silverGrams: numeric("silver_grams").notNull().default("0"),
+  purity: numeric("purity"),
+  vaultRef: text("vault_ref"),
+  source: text("source").notNull().default("practice_stub"),
+  liveVault: text("live_vault").notNull().default("false"),
+  attested: text("attested").notNull().default("false"),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

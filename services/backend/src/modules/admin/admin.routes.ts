@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db, adjustBalance, nextId } from "../../data/mock-db.js";
+import { db, adjustBalance, nextId, appendAuditLog } from "../../data/mock-db.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { ApiError } from "../../middleware/error-handler.js";
@@ -168,4 +168,78 @@ adminRouter.post("/governance/proposals/:id/vote", requireAuth, requireRole("adm
   } catch (err) {
     next(err);
   }
+});
+
+adminRouter.get("/settings", requireAuth, requireRole("support"), (_req, res) => {
+  res.json({
+    flags: db.featureFlags,
+    liveCustody: false,
+    liveVault: false,
+    liveMint: false,
+    reserveLive: db.featureFlags.RESERVE_LIVE,
+  });
+});
+
+adminRouter.get("/feature-flags", requireAuth, requireRole("support"), (_req, res) => {
+  res.json({ flags: db.featureFlags });
+});
+
+const flagsSchema = z.object({
+  RESERVE_LIVE: z.boolean().optional(),
+  MAINTENANCE_MODE: z.boolean().optional(),
+  CROSS_BORDER_LIVE: z.record(z.boolean()).optional(),
+  PAYROLL_BENEFIT_LIVE: z
+    .object({ DE: z.boolean().optional(), AT: z.boolean().optional() })
+    .optional(),
+});
+
+adminRouter.put(
+  "/feature-flags",
+  requireAuth,
+  requireRole("super_admin"),
+  (req, res, next) => {
+    try {
+      const body = flagsSchema.parse(req.body);
+      const previous = JSON.stringify(db.featureFlags);
+      if (body.RESERVE_LIVE !== undefined) {
+        // Hard gate: refuse flipping live until founder + counsel certify.
+        if (body.RESERVE_LIVE === true && process.env.ALLOW_RESERVE_LIVE_FLIP !== "1") {
+          throw new ApiError(
+            403,
+            "RESERVE_LIVE cannot be enabled without ALLOW_RESERVE_LIVE_FLIP=1 and signed London custody",
+          );
+        }
+        db.featureFlags.RESERVE_LIVE = body.RESERVE_LIVE;
+      }
+      if (body.MAINTENANCE_MODE !== undefined) {
+        db.featureFlags.MAINTENANCE_MODE = body.MAINTENANCE_MODE;
+      }
+      if (body.CROSS_BORDER_LIVE) {
+        db.featureFlags.CROSS_BORDER_LIVE = {
+          ...db.featureFlags.CROSS_BORDER_LIVE,
+          ...body.CROSS_BORDER_LIVE,
+        };
+      }
+      if (body.PAYROLL_BENEFIT_LIVE) {
+        db.featureFlags.PAYROLL_BENEFIT_LIVE = {
+          ...db.featureFlags.PAYROLL_BENEFIT_LIVE,
+          ...body.PAYROLL_BENEFIT_LIVE,
+        };
+      }
+      appendAuditLog({
+        actorId: req.auth?.sub,
+        action: "feature_flags.update",
+        targetType: "FeatureFlag",
+        previousValue: previous,
+        newValue: JSON.stringify(db.featureFlags),
+      });
+      res.json({ flags: db.featureFlags });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+adminRouter.get("/audit-logs", requireAuth, requireRole("admin"), (_req, res) => {
+  res.json({ logs: db.adminAuditLogs.slice(0, 200) });
 });
