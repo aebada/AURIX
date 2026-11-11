@@ -258,3 +258,20 @@ export const etfApi = {
     ),
   orders: (token: string) => request<{ orders: EtfOrder[] }>("/etfs/me/orders", {}, token),
 };
+
+export interface PortfolioInsights {
+  summary: string;
+  suggestions: string[];
+  evaluatedBy?: string;
+}
+
+export const insightsApi = {
+  portfolio: (token: string) =>
+    request<PortfolioInsights>("/insights/portfolio", {}, token),
+  savingsNudge: (token: string, targetGrams: number = 10) =>
+    request<{ targetGrams: number; currentGrams: number; percentComplete: number; message: string }>(
+      "/insights/savings-nudge",
+      { method: "POST", body: JSON.stringify({ targetGrams }) },
+      token,
+    ),
+};

@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db, adjustBalance } from "../../data/mock-db.js";
+import { db, adjustBalance, nextId } from "../../data/mock-db.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { ApiError } from "../../middleware/error-handler.js";
+import { evaluateGovernanceProposal } from "../../lib/ai-service-client.js";
 
 export const adminRouter = Router();
 
@@ -108,6 +109,62 @@ adminRouter.post("/transactions/:id/decision", requireAuth, requireRole("admin")
     }
 
     res.json({ transaction: txn });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.get("/governance/proposals", requireAuth, requireRole("support"), (_req, res) => {
+  res.json({ proposals: db.governanceProposals });
+});
+
+const proposalSchema = z.object({
+  title: z.string().min(1),
+  description: z.string().min(1),
+  affectsReserves: z.boolean().default(false),
+  affectsCompliance: z.boolean().default(false),
+});
+
+adminRouter.post("/governance/proposals", requireAuth, requireRole("admin"), async (req, res, next) => {
+  try {
+    const data = proposalSchema.parse(req.body);
+    const evaluation = await evaluateGovernanceProposal(data);
+
+    const proposal = {
+      id: nextId("gov"),
+      title: data.title,
+      description: data.description,
+      affectsReserves: data.affectsReserves,
+      affectsCompliance: data.affectsCompliance,
+      recommendationScore: evaluation.recommendationScore,
+      recommendation: evaluation.recommendation,
+      requiresHumanApproval: true as const,
+      notes: evaluation.notes,
+      status: "open" as const,
+      createdAt: new Date().toISOString(),
+    };
+
+    db.governanceProposals.push(proposal);
+    res.status(201).json({ proposal });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const voteSchema = z.object({ decision: z.enum(["approved", "rejected"]) });
+
+adminRouter.post("/governance/proposals/:id/vote", requireAuth, requireRole("admin"), (req, res, next) => {
+  try {
+    const { decision } = voteSchema.parse(req.body);
+    const proposal = db.governanceProposals.find((p) => p.id === req.params.id);
+    if (!proposal) throw new ApiError(404, "Proposal not found");
+    if (proposal.status !== "open") throw new ApiError(400, `Proposal is already ${proposal.status}`);
+
+    proposal.status = decision;
+    proposal.votedByUserId = req.auth!.sub;
+    proposal.votedAt = new Date().toISOString();
+
+    res.json({ proposal });
   } catch (err) {
     next(err);
   }

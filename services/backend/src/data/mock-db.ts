@@ -87,6 +87,22 @@ export interface EtfOrder {
   createdAt: string;
 }
 
+export interface GovernanceProposal {
+  id: string;
+  title: string;
+  description: string;
+  affectsReserves: boolean;
+  affectsCompliance: boolean;
+  recommendationScore: number;
+  recommendation: string;
+  requiresHumanApproval: true;
+  notes: string[];
+  status: "open" | "approved" | "rejected";
+  votedByUserId?: string;
+  votedAt?: string;
+  createdAt: string;
+}
+
 export interface Db {
   users: Map<string, User>;
   usersByEmail: Map<string, string>;
@@ -95,6 +111,7 @@ export interface Db {
   etfHoldings: Map<string, EtfHolding>; // key: `${userId}:${ticker}`
   etfOrders: EtfOrder[];
   etfWatchlists: Map<string, Set<string>>; // key: userId -> tickers
+  governanceProposals: GovernanceProposal[];
 }
 
 export const db: Db = {
@@ -105,6 +122,40 @@ export const db: Db = {
   etfHoldings: new Map(),
   etfOrders: [],
   etfWatchlists: new Map(),
+  governanceProposals: [
+    {
+      id: "gov_001",
+      title: "Rebalance vault reserves (10% to Zurich)",
+      description: "Move 10% of physical bullion reserves from London to Zurich vault facility.",
+      affectsReserves: true,
+      affectsCompliance: false,
+      recommendationScore: 0.72,
+      recommendation: "Favorable, standard review",
+      requiresHumanApproval: true,
+      notes: [
+        "Geographic diversification improves risk resilience",
+        "AI recommendations never auto-execute — a human must approve this action.",
+      ],
+      status: "open",
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: "gov_002",
+      title: "Introduce 0.15% fee discount for volume > 100g",
+      description: "Incentivize high-volume bullion savings with tiered fee schedule.",
+      affectsReserves: false,
+      affectsCompliance: true,
+      recommendationScore: 0.65,
+      recommendation: "Needs additional scrutiny before a vote",
+      requiresHumanApproval: true,
+      notes: [
+        "Requires compliance verification against revenue targets",
+        "AI recommendations never auto-execute — a human must approve this action.",
+      ],
+      status: "open",
+      createdAt: new Date().toISOString(),
+    },
+  ],
 };
 
 export function shouldSeedBootstrapAdmin(env: NodeJS.ProcessEnv = process.env): boolean {

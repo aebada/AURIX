@@ -11,6 +11,7 @@ import { adminRouter } from "./modules/admin/admin.routes.js";
 import { chatRouter } from "./modules/chat/chat.routes.js";
 import { etfsRouter } from "./modules/etfs/etfs.routes.js";
 import { inquiriesRouter } from "./modules/inquiries/inquiries.routes.js";
+import { insightsRouter } from "./modules/insights/insights.routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
 
 export function createApp() {
@@ -34,6 +35,7 @@ export function createApp() {
   app.use("/chat", chatRouter);
   app.use("/etfs", etfsRouter);
   app.use("/inquiries", inquiriesRouter);
+  app.use("/insights", insightsRouter);
 
   app.use(errorHandler);
 

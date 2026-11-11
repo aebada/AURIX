@@ -89,6 +89,20 @@ export interface MonitoringResponse {
   };
 }
 
+export interface GovernanceProposal {
+  id: string;
+  title: string;
+  description: string;
+  affectsReserves: boolean;
+  affectsCompliance: boolean;
+  recommendationScore: number;
+  recommendation: string;
+  requiresHumanApproval: true;
+  notes: string[];
+  status: "open" | "approved" | "rejected";
+  createdAt: string;
+}
+
 export const adminApi = {
   users: (token: string) => request<{ users: AdminUser[] }>("/admin/users", {}, token),
   transactions: (token: string) =>
@@ -116,6 +130,28 @@ export const adminApi = {
   transactionDecision: (token: string, txnId: string, decision: "approve" | "reject") =>
     request<{ transaction: Transaction }>(
       `/admin/transactions/${txnId}/decision`,
+      { method: "POST", body: JSON.stringify({ decision }) },
+      token,
+    ),
+  governanceProposals: (token: string) =>
+    request<{ proposals: GovernanceProposal[] }>("/admin/governance/proposals", {}, token),
+  createProposal: (
+    token: string,
+    proposal: {
+      title: string;
+      description: string;
+      affectsReserves?: boolean;
+      affectsCompliance?: boolean;
+    },
+  ) =>
+    request<{ proposal: GovernanceProposal }>(
+      "/admin/governance/proposals",
+      { method: "POST", body: JSON.stringify(proposal) },
+      token,
+    ),
+  voteProposal: (token: string, id: string, decision: "approved" | "rejected") =>
+    request<{ proposal: GovernanceProposal }>(
+      `/admin/governance/proposals/${id}/vote`,
       { method: "POST", body: JSON.stringify({ decision }) },
       token,
     ),
