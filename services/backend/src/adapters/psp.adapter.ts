@@ -51,11 +51,25 @@ export interface PspWebhookEvent {
   created: number;
 }
 
+const DEV_PSP_WEBHOOK_SECRET = "aurix_psp_webhook_secret_dev";
+const WEBHOOK_TOLERANCE_SECONDS = 300;
+
+export function resolvePspWebhookSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const secret = env.PSP_WEBHOOK_SECRET;
+  if (env.NODE_ENV === "production") {
+    if (!secret || secret === DEV_PSP_WEBHOOK_SECRET) {
+      throw new Error("PSP_WEBHOOK_SECRET must be set to a secure secret in production");
+    }
+    return secret;
+  }
+  return secret || DEV_PSP_WEBHOOK_SECRET;
+}
+
 export class PspAdapter {
   private readonly webhookSecret: string;
 
-  constructor() {
-    this.webhookSecret = process.env.PSP_WEBHOOK_SECRET || "aurix_psp_webhook_secret_dev";
+  constructor(env: NodeJS.ProcessEnv = process.env) {
+    this.webhookSecret = resolvePspWebhookSecret(env);
   }
 
   /**
@@ -99,6 +113,14 @@ export class PspAdapter {
     // Handles Stripe formatted header "t=123456,v1=abcdef..." or raw hex
     let signature = signatureHeader;
     if (signatureHeader.includes("v1=")) {
+      const tsMatch = signatureHeader.match(/t=(\d+)/);
+      if (tsMatch) {
+        const timestamp = Number(tsMatch[1]);
+        const ageSeconds = Math.abs(Math.floor(Date.now() / 1000) - timestamp);
+        if (!Number.isFinite(timestamp) || ageSeconds > WEBHOOK_TOLERANCE_SECONDS) {
+          return false;
+        }
+      }
       const match = signatureHeader.match(/v1=([a-f0-9]+)/i);
       if (match) signature = match[1];
     }

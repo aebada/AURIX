@@ -74,8 +74,14 @@ export async function getDbClient() {
 
   if (process.env.DATABASE_URL) {
     const { Pool } = pg;
+    const isLocalDb =
+      process.env.DATABASE_URL.includes("localhost") ||
+      process.env.DATABASE_URL.includes("127.0.0.1");
     pgPoolInstance = new Pool({
       connectionString: process.env.DATABASE_URL,
+      ...(isLocalDb || process.env.PGSSLMODE === "disable"
+        ? {}
+        : { ssl: { rejectUnauthorized: false } }),
     });
     await pgPoolInstance.query(DDL);
     ormDbInstance = drizzleNodePg(pgPoolInstance, { schema });

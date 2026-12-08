@@ -63,9 +63,19 @@ final class MetalCheckout
             throw new \InvalidArgumentException('fiatEur must be between 10 and 10000');
         }
 
-        $pricePerGram = isset($body['pricePerGram']) ? (float) $body['pricePerGram'] : 0.0;
+        // Security (S1 / CWE-602): Always resolve spot price server-side — never trust client-supplied pricePerGram.
+        $quoteSnapshot = MetalQuotes::fetch('EUR');
+        $pricePerGram = 0.0;
+        if (isset($quoteSnapshot['quotes']) && is_array($quoteSnapshot['quotes'])) {
+            foreach ($quoteSnapshot['quotes'] as $q) {
+                if (is_array($q) && ($q['metal'] ?? '') === $metal && isset($q['pricePerGram'])) {
+                    $pricePerGram = (float) $q['pricePerGram'];
+                    break;
+                }
+            }
+        }
         if ($pricePerGram <= 0) {
-            throw new \InvalidArgumentException('pricePerGram is required');
+            throw new \RuntimeException('Unable to resolve live server-side metal quote');
         }
 
         $email = isset($body['email']) ? trim((string) $body['email']) : '';

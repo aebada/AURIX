@@ -20,13 +20,27 @@ export interface KycWebhookPayload {
   createdAt: string;
 }
 
+const DEV_KYC_WEBHOOK_SECRET = "aurix_kyc_webhook_dev_secret";
+
+export function resolveKycWebhookSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const secret = env.KYC_WEBHOOK_SECRET;
+  if (env.NODE_ENV === "production") {
+    if (!secret || secret === DEV_KYC_WEBHOOK_SECRET) {
+      throw new Error("KYC_WEBHOOK_SECRET must be set to a secure secret in production");
+    }
+    return secret;
+  }
+  return secret || DEV_KYC_WEBHOOK_SECRET;
+}
+
 export class KycAdapter {
   private readonly secretKey: string;
   private readonly provider: "sumsub" | "onfido" | "sandbox";
+  private readonly seenWebhookDigests = new Set<string>();
 
-  constructor() {
-    this.secretKey = process.env.KYC_WEBHOOK_SECRET || "aurix_kyc_webhook_dev_secret";
-    this.provider = (process.env.KYC_PROVIDER as any) || "sandbox";
+  constructor(env: NodeJS.ProcessEnv = process.env) {
+    this.secretKey = resolveKycWebhookSecret(env);
+    this.provider = (env.KYC_PROVIDER as any) || "sandbox";
   }
 
   /**
