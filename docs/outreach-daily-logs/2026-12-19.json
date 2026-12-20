@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-19",
+  "job": "aurix-daily-bank-partnership-outreach",
+  "sender": "contact@aurixapp.de",
+  "reply_to": "contact@aurixapp.de",
+  "limit": 99,
+  "attempted": 0,
+  "ok": 0,
+  "failed": 0,
+  "remaining_queued": 0,
+  "eligible_selected": 0,
+  "emails_sent": false,
+  "dry_run": false,
+  "blocker": "SMTP credentials for contact@aurixapp.de are not configured in this environment (no SMTP_PASS or SMTP_PASSWORD, and no local outreach env file). The checkout also has no daily bank-partnership send script and no queued bank/neobank contact list. No emails were sent or invented.",
+  "smtp": {
+    "expected_host": "smtp.hostinger.com",
+    "expected_user": "contact@aurixapp.de",
+    "password_configured": false,
+    "outreach_env_file_found": false
+  },
+  "script": {
+    "expected": "daily bank partnership send script with --limit 99",
+    "found": false,
+    "searched": [
+      "scripts/partner-outreach.py",
+      "scripts/money2020-partner-outreach.py",
+      "scripts/investor-outreach.py",
+      "scripts/employee-value-partner-outreach-send.py"
+    ],
+    "note": "Those scripts are other campaigns (jewelry prospects, Money20/20, investors, employee-value). None is a daily bank/neobank partnership sender, and none was executed."
+  },
+  "queue": {
+    "found": false,
+    "revolut_business_platform_present": false,
+    "eligible_queued": 0,
+    "statuses_updated": true,
+    "prior_day_log": "docs/outreach-daily-logs/2026-12-18.json",
+    "bank_collaboration_draft": {
+      "path": "docs/bank-collaboration-outreach-draft.md",
+      "used_as_send_list": false,
+      "recorded_status": "Contact banks / submit forms: not done — intentional. Draft is research, includes form-only paths, and requires live-page reconfirmation before any email."
+    }
+  },
+  "not_used_as_substitutes": [
+    {
+      "path": "docs/investor-outreach-log.json",
+      "reason": "Investor campaign, not the bank partnership queue. Latest entries 2026-12-06 with SMTP not set; inside the 90-day window."
+    },
+    {
+      "path": "docs/aurix-employee-value-partners-send-log.json",
+      "reason": "Employee-value campaign sent 2026-10-02 from contact@aurixapp.de. Inside the 90-day window. Not bank/neobank BD."
+    },
+    {
+      "path": "docs/money2020-partner-outreach-log.json",
+      "reason": "Money20/20 campaign logged 2026-09-18 with SMTP not set. Outside the 90-day window as of 2026-12-19, but still not the bank partnership queue."
+    },
+    {
+      "path": "docs/partner-outreach-log.json",
+      "reason": "Jewelry/store prospect campaign logged 2026-09-17. Outside the 90-day window as of 2026-12-19, but still not bank/neobank BD."
+    },
+    {
+      "path": "docs/western-union-outreach-draft.md",
+      "reason": "Research draft only. Nothing has been sent. Not a queued bank/neobank list."
+    }
+  ]
+}
