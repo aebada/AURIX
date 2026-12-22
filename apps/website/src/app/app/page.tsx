@@ -34,8 +34,14 @@ export default function AppOverviewPage() {
     txnsForActive,
     practiceEnabled,
     setActiveWallet,
-    kidsCoinPlans,
   } = usePractice();
+  const kidsCoinPlans: Array<{
+    childWalletId: string;
+    monthlyBpc: number;
+    accumulatedBpc: number;
+    collectedBpc: number;
+    status: string;
+  }> = [];
 
   const portfolio = useMemo(
     () =>

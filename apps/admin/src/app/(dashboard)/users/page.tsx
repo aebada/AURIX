@@ -13,6 +13,14 @@ const ROLE_LABELS: Record<Role, string> = {
   support: "Support (read-only)",
   admin: "Admin",
   super_admin: "Super Admin",
+  operations_manager: "Operations Manager",
+  sales_partnerships: "Sales & Partnerships",
+  finance: "Finance",
+  marketing: "Marketing",
+  compliance_officer: "Compliance Officer",
+  partner: "Partner",
+  investor: "Investor",
+  employer: "Employer",
 };
 
 export default function UsersPage() {

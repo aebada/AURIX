@@ -145,7 +145,7 @@ export default function MarketScreen() {
               ]}
             >
               <Text style={[styles.cardTitle, { color: colors.text }]}>
-                {savingsGoal.title}
+                {savingsGoal.name}
               </Text>
               <Text style={[styles.cardSubtitle, { color: colors.muted }]}>
                 {savingsGoal.currentGrams}g of {savingsGoal.targetGrams}g ({goalPct}%)

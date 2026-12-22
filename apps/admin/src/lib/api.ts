@@ -84,8 +84,51 @@ export interface Transaction {
   asset: "GOLD" | "SILVER" | "FIAT";
   amount: number;
   fee: number;
-  status: "pending" | "settled" | "failed";
+  status: "pending" | "settled" | "failed" | "rejected";
   partnerReference?: string;
+  createdAt: string;
+  riskScore?: number;
+  riskLevel?: "low" | "medium" | "high";
+  riskReasons?: string[];
+}
+
+export interface MonitoringResponse {
+  flaggedTransactions: Transaction[];
+  summary: {
+    flaggedCount: number;
+    reserveStatus: string;
+    totalAuditedGrams?: number;
+  };
+}
+
+export interface GovernanceProposal {
+  id: string;
+  title: string;
+  description: string;
+  affectsReserves: boolean;
+  affectsCompliance: boolean;
+  recommendationScore: number;
+  recommendation: string;
+  requiresHumanApproval: true;
+  notes: string[];
+  status: "open" | "approved" | "rejected";
+  createdAt: string;
+}
+
+export interface GaaSTransfer {
+  id: string;
+  metal: "gold" | "silver";
+  grams: number;
+  fulfillment: string;
+  originCountry: string;
+  destinationCountry: string;
+  locationId: string;
+  locationName?: string;
+  recipientName: string;
+  recipientPhone: string;
+  complianceStatus: "cleared" | "manual_review" | "rejected";
+  redemptionCode: string;
+  status: "paid" | "ready" | "completed" | "cancelled";
   createdAt: string;
 }
 
@@ -111,6 +154,52 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify({ role }) },
       token,
     ),
+  monitoring: (token: string) =>
+    request<MonitoringResponse>("/admin/monitoring", {}, token),
+  transactionDecision: (token: string, txnId: string, decision: "approve" | "reject") =>
+    request<{ transaction: Transaction }>(
+      `/admin/transactions/${txnId}/decision`,
+      { method: "POST", body: JSON.stringify({ decision }) },
+      token,
+    ),
+  governanceProposals: (token: string) =>
+    request<{ proposals: GovernanceProposal[] }>("/admin/governance/proposals", {}, token),
+  createProposal: (
+    token: string,
+    proposal: {
+      title: string;
+      description: string;
+      affectsReserves?: boolean;
+      affectsCompliance?: boolean;
+    },
+  ) =>
+    request<{ proposal: GovernanceProposal }>(
+      "/admin/governance/proposals",
+      { method: "POST", body: JSON.stringify(proposal) },
+      token,
+    ),
+  voteProposal: (token: string, id: string, decision: "approved" | "rejected") =>
+    request<{ proposal: GovernanceProposal }>(
+      `/admin/governance/proposals/${id}/vote`,
+      { method: "POST", body: JSON.stringify({ decision }) },
+      token,
+    ),
+  gaasTransfers: (token: string) =>
+    request<{ transfers: GaaSTransfer[] }>("/admin/gaas/transfers", {}, token),
+  gaasComplianceDecision: (token: string, transferId: string, decision: "cleared" | "rejected") =>
+    request<{ transfer: GaaSTransfer }>(
+      `/admin/gaas/transfers/${transferId}/compliance`,
+      { method: "POST", body: JSON.stringify({ decision }) },
+      token,
+    ),
+  gaasApplicationDecision: (token: string, appId: string, decision: "approved" | "rejected") =>
+    request<{ application: unknown }>(
+      `/admin/gaas/applications/${appId}/decision`,
+      { method: "POST", body: JSON.stringify({ decision }) },
+      token,
+    ),
+  gaasSettings: (token: string) =>
+    request<{ settings: unknown }>("/admin/gaas/settings", {}, token),
   waitlist: (token: string) =>
     request<{ entries: WaitlistEntry[] }>("/admin/waitlist", {}, token),
   payrollEmployers: (token: string) =>
