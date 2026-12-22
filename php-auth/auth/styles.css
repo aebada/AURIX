@@ -17,13 +17,38 @@
 .brand {
   display: inline-flex;
   align-items: center;
+  gap: 0.55rem;
   text-decoration: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  color: #eef0f6;
 }
 
-.brand-logo {
+.brand-mark {
   display: block;
-  height: 2rem;
-  width: auto;
+  flex: 0 0 auto;
+  width: 1.65rem;
+  height: 1.65rem;
+  background-color: #e3ac4c;
+  /* Mask keeps only the gold A — no PNG canvas matte/box on dark UI */
+  -webkit-mask-image: url('/brand/aurix-mark-mask.png');
+  mask-image: url('/brand/aurix-mark-mask.png');
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.brand-word {
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: #eef0f6;
 }
 
 .nav-link {

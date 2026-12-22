@@ -6,12 +6,22 @@ import { requireRole } from "../../middleware/require-role.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { evaluateGovernanceProposal } from "../../lib/ai-service-client.js";
 import { metalOrdersRouter } from "../metal-orders/metal-orders.routes.js";
+import { ASSIGNABLE_ROLES, ROLE_LABELS, STAFF_ROLES, SUPER_ADMIN_EMAIL } from "../../lib/rbac.js";
 
 export const adminRouter = Router();
 
 // RBAC: "support" is read-only (can view users/transactions/KYC queue but
 // not act on them), "admin" can also make KYC decisions, "super_admin" can
 // additionally change other users' roles (see /users/:userId/role below).
+adminRouter.get("/rbac", requireAuth, requireRole("support"), (_req, res) => {
+  res.json({
+    founderEmail: SUPER_ADMIN_EMAIL,
+    staffRoles: STAFF_ROLES,
+    assignableRoles: ASSIGNABLE_ROLES,
+    labels: ROLE_LABELS,
+  });
+});
+
 adminRouter.get("/users", requireAuth, requireRole("support"), (_req, res) => {
   const users = Array.from(db.users.values()).map((u) => ({
     id: u.id,
@@ -45,15 +55,39 @@ adminRouter.post("/kyc/:userId/decision", requireAuth, requireRole("admin"), (re
     const user = db.users.get(req.params.userId);
     if (!user) throw new ApiError(404, "User not found");
 
+    const previous = user.kycStatus;
     user.kycStatus = decision;
     db.users.set(user.id, user);
+    appendAuditLog({
+      actorId: req.auth?.sub,
+      action: "kyc.decision",
+      targetType: "user",
+      targetId: user.id,
+      previousValue: previous,
+      newValue: decision,
+    });
     res.json({ id: user.id, kycStatus: user.kycStatus });
   } catch (err) {
     next(err);
   }
 });
 
-const roleSchema = z.object({ role: z.enum(["user", "support", "admin", "super_admin"]) });
+const roleSchema = z.object({
+  role: z.enum([
+    "super_admin",
+    "operations_manager",
+    "sales_partnerships",
+    "finance",
+    "marketing",
+    "compliance_officer",
+    "support",
+    "admin",
+    "user",
+    "partner",
+    "investor",
+    "employer",
+  ]),
+});
 
 adminRouter.post(
   "/users/:userId/role",
@@ -64,9 +98,21 @@ adminRouter.post(
       const { role } = roleSchema.parse(req.body);
       const user = db.users.get(req.params.userId);
       if (!user) throw new ApiError(404, "User not found");
+      if (user.email.toLowerCase() === SUPER_ADMIN_EMAIL && role !== "super_admin") {
+        throw new ApiError(403, "Founder account must remain SUPER_ADMIN");
+      }
 
+      const previous = user.role;
       user.role = role;
       db.users.set(user.id, user);
+      appendAuditLog({
+        actorId: req.auth?.sub,
+        action: "user.role",
+        targetType: "user",
+        targetId: user.id,
+        previousValue: previous,
+        newValue: role,
+      });
       res.json({ id: user.id, role: user.role });
     } catch (err) {
       next(err);
@@ -180,6 +226,84 @@ adminRouter.get("/settings", requireAuth, requireRole("support"), (_req, res) =>
     reserveLive: db.featureFlags.RESERVE_LIVE,
   });
 });
+
+adminRouter.get("/waitlist", requireAuth, requireRole("support"), (_req, res) => {
+  res.json({ entries: db.waitlist });
+});
+
+adminRouter.get("/payroll-employers", requireAuth, requireRole("support"), (_req, res) => {
+  res.json({ employers: db.payrollEmployers });
+});
+
+const payrollKybSchema = z.object({
+  kybStatus: z.enum(["pending", "approved", "rejected"]),
+  notes: z.string().max(5000).optional(),
+});
+
+adminRouter.patch(
+  "/payroll-employers/:id",
+  requireAuth,
+  requireRole("admin"),
+  (req, res, next) => {
+    try {
+      const body = payrollKybSchema.parse(req.body);
+      const employer = db.payrollEmployers.find((e) => e.id === req.params.id);
+      if (!employer) throw new ApiError(404, "Employer application not found");
+      const previous = employer.kybStatus;
+      employer.kybStatus = body.kybStatus;
+      if (body.notes !== undefined) employer.notes = body.notes;
+      employer.updatedAt = new Date().toISOString();
+      appendAuditLog({
+        actorId: req.auth?.sub,
+        action: "payroll_employer.kyb",
+        targetType: "PayrollEmployerApplication",
+        targetId: employer.id,
+        previousValue: previous,
+        newValue: body.kybStatus,
+      });
+      res.json({ employer });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+adminRouter.get("/investors", requireAuth, requireRole("support"), (_req, res) => {
+  res.json({ inquiries: db.investorInquiries });
+});
+
+const investorStatusSchema = z.object({
+  status: z.enum(["new", "contacted", "in_diligence", "closed"]),
+  notes: z.string().max(5000).optional(),
+});
+
+adminRouter.patch(
+  "/investors/:id",
+  requireAuth,
+  requireRole("support"),
+  (req, res, next) => {
+    try {
+      const body = investorStatusSchema.parse(req.body);
+      const inquiry = db.investorInquiries.find((i) => i.id === req.params.id);
+      if (!inquiry) throw new ApiError(404, "Inquiry not found");
+      const previous = inquiry.status;
+      inquiry.status = body.status;
+      if (body.notes !== undefined) inquiry.notes = body.notes;
+      inquiry.updatedAt = new Date().toISOString();
+      appendAuditLog({
+        actorId: req.auth?.sub,
+        action: "investor.status",
+        targetType: "InvestorInquiry",
+        targetId: inquiry.id,
+        previousValue: previous,
+        newValue: body.status,
+      });
+      res.json({ inquiry });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 adminRouter.get("/feature-flags", requireAuth, requireRole("support"), (_req, res) => {
   res.json({ flags: db.featureFlags });

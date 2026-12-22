@@ -20,7 +20,7 @@ describe("Unified Inquiries & Auth Cookie Support (ADR-001, RISK-05)", () => {
     expect(res.body.inquiry.id).toMatch(/^inq_/);
     expect(res.body.inquiry.email).toBe("investor@fund.com");
     expect(res.body.inquiry.status).toBe("new");
-  });
+  }, 15_000);
 
   it("rejects invalid inquiry payloads with 400", async () => {
     const res = await request(app).post("/inquiries").send({

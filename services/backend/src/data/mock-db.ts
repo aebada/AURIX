@@ -13,15 +13,10 @@ import {
   fiatToCents,
   centsToFiat,
 } from "../db/ledger-service.js";
+import { roleForEmail, type Role } from "../lib/rbac.js";
 
+export type { Role };
 export type Asset = "GOLD" | "SILVER" | "FIAT";
-
-// Ranked low to high — see middleware/require-role.ts. "user" is every
-// regular customer (apps/website, apps/web) and has no admin-portal
-// access at all; "support" is read-only ops access; "admin" can act on
-// users/KYC/monitoring; "super_admin" can additionally change other
-// users' roles.
-export type Role = "user" | "support" | "admin" | "super_admin";
 
 export interface User {
   id: string;
@@ -103,6 +98,62 @@ export interface GovernanceProposal {
   createdAt: string;
 }
 
+export type InvestorPipelineStatus = "new" | "contacted" | "in_diligence" | "closed";
+
+export interface WaitlistEntry {
+  id: string;
+  name: string;
+  email: string;
+  country: string;
+  phone?: string;
+  interests: string[];
+  referral?: string;
+  locale?: string;
+  createdAt: string;
+}
+
+export interface InvestorInquiry {
+  id: string;
+  name: string;
+  firm?: string;
+  email: string;
+  roleTitle?: string;
+  investorType?: string;
+  checkSize?: string;
+  interests: string[];
+  message: string;
+  hearAbout?: string;
+  status: InvestorPipelineStatus;
+  assignedTo?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PayrollEmployerKybStatus = "pending" | "approved" | "rejected";
+
+export interface PayrollEmployerApplication {
+  id: string;
+  companyLegalName: string;
+  registrationNumber: string;
+  country: "DE" | "AT";
+  address: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  employeeCount: string;
+  industry?: string;
+  locale?: string;
+  kybStatus: PayrollEmployerKybStatus;
+  additionalityAttested: boolean;
+  additionalityAttestedAt: string;
+  additionalityAttestedBy: string;
+  additionalityAttestedIp?: string;
+  privacyConsent: boolean;
+  createdAt: string;
+  updatedAt: string;
+  notes?: string;
+}
 export interface AdminAuditLog {
   id: string;
   actorId?: string;
@@ -159,9 +210,12 @@ export interface Db {
   etfOrders: EtfOrder[];
   etfWatchlists: Map<string, Set<string>>; // key: userId -> tickers
   governanceProposals: GovernanceProposal[];
+  waitlist: WaitlistEntry[];
+  investorInquiries: InvestorInquiry[];
+  payrollEmployers: PayrollEmployerApplication[];
+  adminAuditLogs: AdminAuditLog[];
   featureFlags: FeatureFlagsState;
   metalOrders: MetalOrder[];
-  adminAuditLogs: AdminAuditLog[];
 }
 
 export const db: Db = {
@@ -172,12 +226,22 @@ export const db: Db = {
   etfHoldings: new Map(),
   etfOrders: [],
   etfWatchlists: new Map(),
+  waitlist: [],
+  investorInquiries: [],
+  payrollEmployers: [],
+  adminAuditLogs: [],
   featureFlags: {
     RESERVE_LIVE: false,
     MAINTENANCE_MODE: false,
     CROSS_BORDER_LIVE: {
       DE_TR: false,
       DE_IN: false,
+      "SA-EG": false,
+      "AE-EG": false,
+      "KW-EG": false,
+      "QA-EG": false,
+      "AE-SA": false,
+      "SA-AE": false,
     },
     PAYROLL_BENEFIT_LIVE: {
       DE: false,
@@ -185,7 +249,6 @@ export const db: Db = {
     },
   },
   metalOrders: [],
-  adminAuditLogs: [],
   governanceProposals: [
     {
       id: "gov_001",
@@ -252,6 +315,38 @@ export function seedBootstrapAdmin(env: NodeJS.ProcessEnv = process.env): void {
 // Initial seed
 seedBootstrapAdmin();
 
+// Spec seed (Section 4): application-level super_admin for the founder email in local dev/test.
+// Never seed hardcoded passwords in production (RISK-02); founder role is still granted via roleForEmail() on Google/password auth.
+if (process.env.NODE_ENV !== "production") {
+  db.users.set("usr_seed_super_admin", {
+    id: "usr_seed_super_admin",
+    email: "engahmed2055@gmail.com",
+    passwordHash: hashPassword("AurixAdmin!2026"),
+    fullName: "Ahmed",
+    createdAt: new Date(0).toISOString(),
+    kycStatus: "verified",
+    role: "super_admin",
+  });
+  db.usersByEmail.set("engahmed2055@gmail.com", "usr_seed_super_admin");
+}
+
+export function appendAuditLog(
+  entry: Omit<AdminAuditLog, "id" | "createdAt"> & { id?: string; createdAt?: string },
+) {
+  const row: AdminAuditLog = {
+    id: entry.id ?? nextId("audit"),
+    actorId: entry.actorId,
+    action: entry.action,
+    targetType: entry.targetType,
+    targetId: entry.targetId,
+    previousValue: entry.previousValue,
+    newValue: entry.newValue,
+    createdAt: entry.createdAt ?? new Date().toISOString(),
+  };
+  db.adminAuditLogs.unshift(row);
+  return row;
+}
+
 export function etfHoldingKey(userId: string, ticker: string): string {
   return `${userId}:${ticker}`;
 }
@@ -302,23 +397,6 @@ export function adjustBalance(userId: string, asset: Asset, delta: number) {
 let idCounter = 1;
 export function nextId(prefix: string): string {
   return `${prefix}_${(idCounter++).toString(36)}${Date.now().toString(36)}`;
-}
-
-export function appendAuditLog(
-  entry: Omit<AdminAuditLog, "id" | "createdAt"> & { id?: string; createdAt?: string },
-) {
-  const row: AdminAuditLog = {
-    id: entry.id ?? nextId("audit"),
-    actorId: entry.actorId,
-    action: entry.action,
-    targetType: entry.targetType,
-    targetId: entry.targetId,
-    previousValue: entry.previousValue,
-    newValue: entry.newValue,
-    createdAt: entry.createdAt ?? new Date().toISOString(),
-  };
-  db.adminAuditLogs.unshift(row);
-  return row;
 }
 
 const ORDER_NOTE =

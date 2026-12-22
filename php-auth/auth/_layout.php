@@ -20,12 +20,15 @@ function auth_render_page(array $page): void
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title><?= $title ?></title>
-  <link rel="stylesheet" href="/auth/styles.css" />
+  <link rel="stylesheet" href="/auth/styles.css?v=20261001c" />
 </head>
 <body>
   <div class="page">
     <header class="nav">
-      <a class="brand" href="/"><img class="brand-logo" src="/brand/aurix-logo.png" alt="AURIX" width="109" height="32" /></a>
+      <a class="brand" href="/" aria-label="AURIX home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-word">AURIX</span>
+      </a>
       <a class="nav-link" href="/">Home</a>
     </header>
     <main class="main">

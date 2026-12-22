@@ -10,6 +10,7 @@ import { marketDataRouter } from "./modules/market-data/market-data.routes.js";
 import { paymentsRouter } from "./modules/payments/payments.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
+import { ordersRouter } from "./modules/metal-orders/metal-orders.routes.js";
 import { chatRouter } from "./modules/chat/chat.routes.js";
 import { etfsRouter } from "./modules/etfs/etfs.routes.js";
 import { inquiriesRouter } from "./modules/inquiries/inquiries.routes.js";
@@ -23,7 +24,7 @@ import { loansRouter } from "./modules/loans/loans.routes.js";
 import { snblRouter } from "./modules/snbl/snbl.routes.js";
 import { statementsRouter } from "./modules/statements/statements.routes.js";
 import { partnerKeysRouter } from "./modules/partner-keys/partner-keys.routes.js";
-import { ordersRouter } from "./modules/metal-orders/metal-orders.routes.js";
+import { publicRouter } from "./modules/public/public.routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
 
 function getAllowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
@@ -93,6 +94,7 @@ export function createApp() {
     res.json({ status: "ok", service: "aurix-backend" });
   });
 
+  app.use("/public", publicRouter);
   app.use("/auth", authLimiter, authRouter);
   app.use("/users", usersRouter);
   app.use("/kyc", kycRouter);
