@@ -40,14 +40,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $csrf = Csrf::token();
+$formAction = '/auth/register.php' . ($callback !== '' ? '?callback=' . rawurlencode($callback) : '');
 
 ob_start();
 ?>
+<?php // nosemgrep: php.lang.security.injection.echoed-request.echoed-request — auth_google_button() rawurlencodes and htmlspecialchars() $href in _layout.php ?>
 <?= auth_google_button($callback) ?>
 
 <div class="divider">or register with email</div>
 
-<form class="form" method="post" action="/auth/register.php<?= $callback !== '' ? '?callback=' . rawurlencode($callback) : '' ?>">
+<form class="form" method="post" action="<?= htmlspecialchars($formAction, ENT_QUOTES, 'UTF-8') ?>">
   <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>" />
   <label class="label">
     Full name

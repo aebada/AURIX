@@ -60,23 +60,37 @@ jobs:
           # site can reach.
           NEXT_PUBLIC_USE_PHP_AUTH: "1"
 
-      - name: Deploy static site over FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: apps/website/out/
-          server-dir: ${{ secrets.FTP_SERVER_DIR }}
-          security: loose
-          timeout: 120000
-          state-name: .ftp-deploy-sync-state-website.json
-          # Keep php-auth paths out of publish/delete — docroot is shared with php-auth
-          exclude: |
-            **/.git*
-            **/.git*/**
-            auth/**
-            auth-lib/**
+      - name: Install lftp for FTPS sync
+        run: sudo apt-get update && sudo apt-get install -y lftp
+
+      - name: Deploy static site over FTPS (preserving auth/, auth-lib/, and root .htaccess)
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR }}
+        run: |
+          set -euo pipefail
+          TARGET_DIR="${FTP_SERVER_DIR:-./}"
+          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" "$FTP_SERVER" <<EOF
+          set ftp:ssl-allow yes
+          set ftp:ssl-force yes
+          set ftp:ssl-protect-data yes
+          set ssl:verify-certificate no
+          set net:timeout 30
+          set net:max-retries 3
+          set net:reconnect-interval-base 3
+          mirror --reverse --delete --verbose --parallel=4 \
+            --exclude-glob .git* \
+            --exclude-glob .DS_Store \
+            --exclude '^\.htaccess$' \
+            --exclude '^\.well-known(/|$)' \
+            --exclude '^\.ftp-deploy-sync-state.*$' \
+            --exclude '^auth(/|$)' \
+            --exclude '^auth-lib(/|$)' \
+            apps/website/out/ "$TARGET_DIR"
+          bye
+          EOF
 
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
@@ -111,24 +125,32 @@ jobs:
           # Never ship a real secrets file from CI
           test ! -f php-auth/auth-lib/.env
 
-      - name: Deploy php-auth over FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: php-auth/
-          server-dir: ${{ secrets.FTP_SERVER_DIR }}
-          security: loose
-          timeout: 120000
-          state-name: .ftp-deploy-sync-state-php-auth.json
-          exclude: |
-            **/.git*
-            **/.git*/**
-            sql/**
-            composer.json
-            composer.lock
-            .gitignore
-            .env.example
-            auth-lib/.env
-            auth-lib/.env.example
+      - name: Deploy php-auth over FTPS (additive — never deletes or overwrites auth-lib/.env or data/)
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR }}
+        run: |
+          set -euo pipefail
+          TARGET_DIR="${FTP_SERVER_DIR:-./}"
+          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" "$FTP_SERVER" <<EOF
+          set ftp:ssl-allow yes
+          set ftp:ssl-force yes
+          set ftp:ssl-protect-data yes
+          set ssl:verify-certificate no
+          set net:timeout 30
+          set net:max-retries 3
+          set net:reconnect-interval-base 3
+          mirror --reverse --verbose --parallel=4 \
+            --exclude-glob .git* \
+            --exclude-glob .DS_Store \
+            --exclude '^sql(/|$)' \
+            --exclude '^composer\.(json|lock)$' \
+            --exclude '^\.gitignore$' \
+            --exclude '^\.env\.example$' \
+            --exclude '^auth-lib/\.env(\..*)?$' \
+            --exclude '^auth-lib/data(/|$)' \
+            php-auth/ "$TARGET_DIR"
+          bye
+          EOF
