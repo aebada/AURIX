@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { AppPage } from "@/components/app/AppShell";
 import {
@@ -12,6 +13,13 @@ import {
   inputClass,
 } from "@/components/app/chrome";
 import { formatEur, usePractice } from "@/lib/app/practice-store";
+import type { VoucherAudience, VoucherSpendAt, VoucherUnit } from "@/lib/app/types";
+import {
+  VOUCHER_AUDIENCES,
+  VOUCHER_SPEND_AT,
+  VOUCHER_UNITS,
+  spendAtLabel,
+} from "@/lib/vouchers";
 
 export default function VouchersPage() {
   const {
@@ -24,8 +32,14 @@ export default function VouchersPage() {
     practiceEnabled,
   } = usePractice();
 
+  const [audience, setAudience] = useState<VoucherAudience>("individual");
+  const [unit, setUnit] = useState<VoucherUnit>("eur");
   const [amount, setAmount] = useState("50");
+  const [amountBpc, setAmountBpc] = useState("500");
+  const [spendAt, setSpendAt] = useState<VoucherSpendAt>("any_partner");
   const [note, setNote] = useState("");
+  const [giftToOnCreate, setGiftToOnCreate] = useState("");
+  const [asGift, setAsGift] = useState(false);
   const [code, setCode] = useState("");
   const [intoWallet, setIntoWallet] = useState(activeWallet.id);
   const [giftId, setGiftId] = useState("");
@@ -36,12 +50,26 @@ export default function VouchersPage() {
   function create() {
     setMsg(null);
     setErr(null);
-    const error = createVoucher(Number(amount) || 0, note || undefined);
+    const error = createVoucher(
+      unit === "gold_bpc" ? Number(amountBpc) || 0 : Number(amount) || 0,
+      {
+        note: note || undefined,
+        audience,
+        unit,
+        amountBpc: unit === "gold_bpc" ? Number(amountBpc) || 0 : undefined,
+        spendAt,
+        giftTo: asGift ? giftToOnCreate : undefined,
+      },
+    );
     if (error) setErr(error);
     else {
-      setMsg(`Voucher created from ${activeWallet.name}`);
-      setAmount("");
+      setMsg(
+        asGift && giftToOnCreate.trim()
+          ? `Gift voucher created for ${giftToOnCreate}`
+          : `Revolution Voucher created from ${activeWallet.name}`,
+      );
       setNote("");
+      setGiftToOnCreate("");
     }
   }
 
@@ -69,33 +97,116 @@ export default function VouchersPage() {
 
   return (
     <AppPage
-      title="Vouchers"
-      subtitle={`Create from ${activeWallet.name} · redeem into any wallet`}
+      title="Revolution Vouchers"
+      subtitle={`Buy · gift · redeem · from ${activeWallet.name}`}
+      actions={
+        <Link href="/vouchers/">
+          <SecondaryButton>About vouchers</SecondaryButton>
+        </Link>
+      }
     >
       {err && <Notice tone="err">{err}</Notice>}
       {msg && <Notice tone="ok">{msg}</Notice>}
 
+      <div className="flex flex-wrap gap-2">
+        {VOUCHER_AUDIENCES.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            onClick={() => setAudience(a.id)}
+            className={`rounded-full border px-4 py-2 text-xs font-bold transition ${
+              audience === a.id
+                ? "border-gold bg-gold/15 text-heading"
+                : "border-[var(--color-line)] text-muted hover:border-gold/40"
+            }`}
+          >
+            {a.title}
+          </button>
+        ))}
+      </div>
+      <p className="text-sm text-muted">
+        {VOUCHER_AUDIENCES.find((a) => a.id === audience)?.blurb}
+      </p>
+
       <div className="grid gap-6 lg:grid-cols-3">
-        <Panel title="Create voucher" description="Debits the active wallet">
+        <Panel
+          title={asGift ? "Buy as a gift" : "Buy voucher"}
+          description="Debits the active wallet"
+        >
           <div className="space-y-3">
-            <Field label="Amount (EUR)">
-              <input
+            <Field label="Unit">
+              <select
                 className={inputClass}
-                type="number"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
+                value={unit}
+                onChange={(e) => setUnit(e.target.value as VoucherUnit)}
+              >
+                {VOUCHER_UNITS.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.label}
+                  </option>
+                ))}
+              </select>
             </Field>
+            {unit === "gold_bpc" ? (
+              <Field label="Gold coins (BPC)">
+                <input
+                  className={inputClass}
+                  type="number"
+                  value={amountBpc}
+                  onChange={(e) => setAmountBpc(e.target.value)}
+                />
+              </Field>
+            ) : (
+              <Field label="Amount (EUR)">
+                <input
+                  className={inputClass}
+                  type="number"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+              </Field>
+            )}
+            <Field label="Spend at">
+              <select
+                className={inputClass}
+                value={spendAt}
+                onChange={(e) => setSpendAt(e.target.value as VoucherSpendAt)}
+              >
+                {VOUCHER_SPEND_AT.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <label className="flex items-center gap-2 text-sm text-heading">
+              <input
+                type="checkbox"
+                checked={asGift}
+                onChange={(e) => setAsGift(e.target.checked)}
+              />
+              This is a gift
+            </label>
+            {asGift ? (
+              <Field label="Gift to (name or email)">
+                <input
+                  className={inputClass}
+                  value={giftToOnCreate}
+                  onChange={(e) => setGiftToOnCreate(e.target.value)}
+                  placeholder="Alex · alex@example.com"
+                />
+              </Field>
+            ) : null}
             <Field label="Note (optional)">
               <input
                 className={inputClass}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Client gift / staff bonus"
+                placeholder="Birthday / staff bonus / client gift"
               />
             </Field>
             <PrimaryButton onClick={create} disabled={!practiceEnabled}>
-              Create
+              {asGift ? "Create gift voucher" : "Create voucher"}
             </PrimaryButton>
           </div>
         </Panel>
@@ -107,7 +218,7 @@ export default function VouchersPage() {
                 className={inputClass}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="AURIX-XXXX-XXXX"
+                placeholder="RV-XXXX-XXXX"
               />
             </Field>
             <Field label="Redeem into">
@@ -129,7 +240,7 @@ export default function VouchersPage() {
           </div>
         </Panel>
 
-        <Panel title="Gift voucher" description="Mark active voucher as gifted">
+        <Panel title="Gift an existing voucher" description="Mark active → gifted">
           <div className="space-y-3">
             <Field label="Voucher">
               <select
@@ -160,26 +271,27 @@ export default function VouchersPage() {
         </Panel>
       </div>
 
-      <Panel title="Voucher ledger" description="All practice vouchers">
+      <Panel title="Voucher ledger" description="All practice Revolution Vouchers">
         <DataTable
-          columns={["Code", "Amount", "Status", "From wallet", "Note"]}
-          empty="No vouchers yet — create one from Business or Personal."
-          rows={vouchers.map((v) => {
-            const from =
-              state.wallets.find((w) => w.id === v.fromWalletId)?.name ?? "—";
-            return [
-              <span key="c" className="font-mono text-xs font-semibold">
-                {v.code}
-              </span>,
-              formatEur(v.amountEur),
-              <span key="s" className="capitalize">
-                {v.status}
-                {v.giftTo ? ` → ${v.giftTo}` : ""}
-              </span>,
-              from,
-              v.note ?? "—",
-            ];
-          })}
+          columns={["Code", "Value", "Audience", "Spend", "Status", "Note"]}
+          empty="No vouchers yet — create one for yourself or as a gift."
+          rows={vouchers.map((v) => [
+            <span key="c" className="font-mono text-xs font-semibold">
+              {v.code}
+            </span>,
+            v.unit === "gold_bpc"
+              ? `${(v.amountBpc ?? 0).toLocaleString()} BPC`
+              : formatEur(v.amountEur),
+            <span key="a" className="capitalize">
+              {v.audience ?? "individual"}
+            </span>,
+            spendAtLabel(v.spendAt),
+            <span key="s" className="capitalize">
+              {v.status}
+              {v.giftTo ? ` → ${v.giftTo}` : ""}
+            </span>,
+            v.note ?? "—",
+          ])}
         />
       </Panel>
     </AppPage>

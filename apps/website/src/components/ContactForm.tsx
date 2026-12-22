@@ -15,7 +15,7 @@ export function ContactForm() {
   const defaultRole = useMemo(() => {
     if (roleParam === "investor") return f.roles[1];
     if (roleParam === "partner") return f.roles[2];
-    if (roleParam === "business") return f.roles[5] ?? f.roles[0];
+    if (roleParam === "bank" || roleParam === "business") return f.roles[5] ?? f.roles[0];
     return f.roles[0];
   }, [roleParam, f.roles, locale]);
 
@@ -30,15 +30,20 @@ export function ContactForm() {
     const role = String(data.get("role") ?? "");
     let kind: InquiryKind = "contact";
     if (roleParam === "investor" || /investor/i.test(role)) kind = "investor";
+    else if (roleParam === "bank" || /bank/i.test(role)) kind = "business";
     else if (roleParam === "partner" || /partner/i.test(role)) kind = "partner";
     else if (roleParam === "business" || /business|unternehmen/i.test(role)) kind = "business";
+
+    const vertical =
+      verticalParam ??
+      (roleParam === "bank" || /bank/i.test(role) ? "banks" : undefined);
 
     await submitInquiry({
       kind,
       name: String(data.get("name") ?? "").trim(),
       email: String(data.get("email") ?? "").trim(),
-      role,
-      vertical: verticalParam ?? undefined,
+      role: roleParam === "bank" ? "Bank partnership" : role,
+      vertical,
       message: String(data.get("message") ?? "").trim(),
       locale,
     });

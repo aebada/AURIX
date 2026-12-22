@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { mobileNavExtras, navLinks } from "./nav-links";
+import { navLinks, navSections, type NavLinkKey } from "./nav-links";
 import { ThemeToggle } from "./ThemeToggle";
 import { CurrencySelector } from "./CurrencySelector";
 import { LanguageSelector } from "./LanguageSelector";
@@ -15,6 +15,24 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { useLanguage } from "@/lib/i18n/language-context";
 
 const WEB_APP_HREF = "/app/";
+
+/** Short blurbs for featured links in the mobile drawer. */
+const FEATURED_HINTS: Partial<Record<NavLinkKey, string>> = {
+  home: "Back to the AURIX homepage",
+  markets: "Live gold & silver quotes",
+  vouchers: "Gift or spend across partners",
+  kidsInvest: "Monthly gold coins · collect later",
+  invest: "Stocks, ETFs, metal · recorded Phase 5",
+  send: "Move value in measured steps",
+  business: "Payroll & workplace gold",
+};
+
+const SECTION_LABEL_KEY = {
+  product: "Product",
+  investment: "Investment",
+  company: "Company",
+  explore: "Explore",
+} as const;
 
 function navLinkClass(active: boolean) {
   return [
@@ -30,6 +48,23 @@ function isActivePath(pathname: string, href: string) {
   const current = pathname.replace(/\/$/, "") || "/";
   const target = href.replace(/\/$/, "") || "/";
   return current === target;
+}
+
+function DrawerSection({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <p className="px-1 font-display text-[11px] font-extrabold uppercase tracking-[0.2em] text-gold-dark">
+        {label}
+      </p>
+      <ul className="space-y-0.5">{children}</ul>
+    </div>
+  );
 }
 
 export function Header() {
@@ -115,104 +150,191 @@ export function Header() {
       ? createPortal(
           <nav
             id="aurix-mobile-nav"
-            className="fixed inset-x-0 z-[200] overflow-y-auto overscroll-contain bg-[var(--color-paper)] px-4 pt-4 sm:px-6 xl:hidden"
+            className="fixed inset-x-0 z-[200] flex flex-col xl:hidden"
             style={{
               top: "4rem",
               bottom: 0,
               height: "calc(100dvh - 4rem)",
               maxHeight: "calc(100dvh - 4rem)",
-              paddingBottom: "calc(2.5rem + env(safe-area-inset-bottom, 0px))",
-              WebkitOverflowScrolling: "touch",
               isolation: "isolate",
               pointerEvents: "auto",
               transform: "translateZ(0)",
             }}
             aria-label="Mobile"
           >
-            <ul className="flex min-h-full flex-col gap-1 pb-8">
-              {navLinks.map((link) => {
-                const active = isActivePath(pathname, link.href);
-                return (
-                  <li key={link.href}>
-                    <Link
-                      href={link.href}
-                      className={`block min-h-11 touch-manipulation rounded-lg px-3 py-2.5 text-base font-semibold ${
-                        active ? "bg-navy text-white" : "text-ink hover:bg-[var(--color-surface)]"
-                      }`}
-                      aria-current={active ? "page" : undefined}
+            {/* Opaque sheet — blocks page chrome bleed-through */}
+            <div
+              className="absolute inset-0 bg-[var(--color-paper)]"
+              style={{
+                backgroundImage:
+                  "radial-gradient(ellipse 90% 40% at 100% 0%, color-mix(in srgb, var(--color-gold, #c9a227) 14%, transparent), transparent 55%), linear-gradient(180deg, color-mix(in srgb, var(--color-navy, #12162c) 4%, transparent) 0%, transparent 28%)",
+              }}
+              aria-hidden
+            />
+
+            <div
+              className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pt-5 sm:px-7"
+              style={{
+                WebkitOverflowScrolling: "touch",
+                paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
+              }}
+            >
+              <div className="mb-5 flex items-end justify-between gap-3">
+                <div>
+                  <p className="font-display text-[11px] font-extrabold uppercase tracking-[0.22em] text-gold-dark">
+                    AURIX
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold tracking-tight text-heading">
+                    Menu
+                  </p>
+                </div>
+                <Link
+                  href="/"
+                  onClick={() => setOpen(false)}
+                  className="mb-0.5 inline-flex min-h-10 touch-manipulation items-center gap-1.5 rounded-full border border-navy/15 bg-white px-3.5 text-sm font-bold text-navy shadow-sm transition hover:border-gold/50 hover:bg-gold/10"
+                >
+                  <span aria-hidden>←</span>
+                  {t.nav.home}
+                </Link>
+              </div>
+
+              <div className="flex flex-col gap-7 pb-4">
+                {navSections.map((section) => {
+                  const labelKey = SECTION_LABEL_KEY[section.id];
+                  const compact = section.id === "explore";
+                  return (
+                    <DrawerSection
+                      key={section.id}
+                      label={t.footer.sections[labelKey]}
                     >
-                      {t.nav[link.key]}
-                    </Link>
-                  </li>
-                );
-              })}
-              <li className="my-1 border-t border-[var(--color-line)]" aria-hidden />
-              {mobileNavExtras.map((link) => {
-                const active = isActivePath(pathname, link.href);
-                return (
-                  <li key={link.href}>
-                    <Link
-                      href={link.href}
-                      className={`block min-h-11 touch-manipulation rounded-lg px-3 py-2.5 text-base font-semibold ${
-                        active ? "bg-navy text-white" : "text-ink hover:bg-[var(--color-surface)]"
-                      }`}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      {t.nav[link.key]}
-                    </Link>
-                  </li>
-                );
-              })}
-              <li className="mt-2 border-t border-[var(--color-line)] pt-4">
-                <LanguageSelector variant="panel" />
-              </li>
-              <li className="my-2 border-t border-[var(--color-line)]" aria-hidden />
+                      {section.links.map((link) => {
+                        const active = isActivePath(pathname, link.href);
+                        const hint = FEATURED_HINTS[link.key];
+                        const featured =
+                          link.key === "vouchers" ||
+                          link.key === "kidsInvest" ||
+                          link.key === "invest" ||
+                          link.key === "home" ||
+                          link.key === "markets";
+                        if (compact) {
+                          return (
+                            <li key={link.href}>
+                              <Link
+                                href={link.href}
+                                onClick={() => setOpen(false)}
+                                className={`block min-h-10 touch-manipulation rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
+                                  active
+                                    ? "bg-navy/90 text-white"
+                                    : "text-muted hover:bg-[var(--color-surface)] hover:text-heading"
+                                }`}
+                                aria-current={active ? "page" : undefined}
+                              >
+                                {t.nav[link.key]}
+                              </Link>
+                            </li>
+                          );
+                        }
+                        return (
+                          <li key={link.href}>
+                            <Link
+                              href={link.href}
+                              onClick={() => setOpen(false)}
+                              className={`group flex min-h-12 touch-manipulation items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 transition ${
+                                active
+                                  ? "bg-navy text-white shadow-md shadow-navy/20"
+                                  : featured
+                                    ? "border border-gold/35 bg-gold/[0.07] text-heading hover:border-gold/55"
+                                    : "text-heading hover:bg-[var(--color-surface)]"
+                              }`}
+                              aria-current={active ? "page" : undefined}
+                            >
+                              <span className="min-w-0">
+                                <span
+                                  className={`block font-display text-[15px] font-bold tracking-tight ${
+                                    active ? "text-white" : "text-heading"
+                                  }`}
+                                >
+                                  {t.nav[link.key]}
+                                </span>
+                                {hint ? (
+                                  <span
+                                    className={`mt-0.5 block text-xs leading-snug ${
+                                      active ? "text-white/65" : "text-muted"
+                                    }`}
+                                  >
+                                    {hint}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span
+                                className={`shrink-0 text-sm transition group-hover:translate-x-0.5 ${
+                                  active ? "text-gold-light" : "text-gold-dark/70"
+                                }`}
+                                aria-hidden
+                              >
+                                →
+                              </span>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </DrawerSection>
+                  );
+                })}
+
+                <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)]/60 p-4">
+                  <LanguageSelector variant="panel" />
+                </div>
+              </div>
+            </div>
+
+            {/* Sticky account CTA — always reachable */}
+            <div
+              className="relative shrink-0 border-t border-[var(--color-line)] bg-[var(--color-paper)] px-5 pt-3 sm:px-7"
+              style={{
+                paddingBottom: "calc(0.85rem + env(safe-area-inset-bottom, 0px))",
+                boxShadow: "0 -12px 32px -20px rgba(18,22,44,0.28)",
+              }}
+            >
               {token ? (
-                <>
-                  <li>
-                    <Link
-                      href={WEB_APP_HREF}
-                      className="block min-h-11 touch-manipulation rounded-lg px-3 py-2.5 text-base font-semibold text-ink hover:bg-[var(--color-surface)]"
-                    >
-                      {t.header.dashboard}
-                    </Link>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        logout();
-                        setOpen(false);
-                      }}
-                      className="mt-1 inline-block min-h-11 touch-manipulation rounded-full bg-navy px-5 py-2.5 text-base font-bold text-white"
-                    >
-                      {t.header.signout}
-                    </button>
-                  </li>
-                </>
+                <div className="flex gap-2">
+                  <Link
+                    href={WEB_APP_HREF}
+                    onClick={() => setOpen(false)}
+                    className="flex min-h-11 flex-1 touch-manipulation items-center justify-center rounded-full bg-gradient-gold px-4 text-sm font-bold text-navy shadow-sm"
+                  >
+                    {t.header.dashboard}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logout();
+                      setOpen(false);
+                    }}
+                    className="min-h-11 touch-manipulation rounded-full border border-[var(--color-line)] px-4 text-sm font-semibold text-heading"
+                  >
+                    {t.header.signout}
+                  </button>
+                </div>
               ) : (
-                <>
-                  <li>
-                    <AuthNavLink
-                      href={AUTH_LOGIN_HREF}
-                      className="block min-h-11 touch-manipulation rounded-lg px-3 py-2.5 text-base font-semibold text-ink hover:bg-[var(--color-surface)]"
-                      onClick={() => setOpen(false)}
-                    >
-                      {t.header.login}
-                    </AuthNavLink>
-                  </li>
-                  <li>
-                    <AuthNavLink
-                      href={AUTH_REGISTER_HREF}
-                      className="mt-1 inline-block min-h-11 touch-manipulation rounded-full bg-navy px-5 py-2.5 text-base font-bold text-white"
-                      onClick={() => setOpen(false)}
-                    >
-                      {t.header.signup}
-                    </AuthNavLink>
-                  </li>
-                </>
+                <div className="flex gap-2">
+                  <AuthNavLink
+                    href={AUTH_LOGIN_HREF}
+                    onClick={() => setOpen(false)}
+                    className="flex min-h-11 flex-1 touch-manipulation items-center justify-center rounded-full border border-navy/20 px-4 text-sm font-bold text-heading"
+                  >
+                    {t.header.login}
+                  </AuthNavLink>
+                  <AuthNavLink
+                    href={AUTH_REGISTER_HREF}
+                    onClick={() => setOpen(false)}
+                    className="flex min-h-11 flex-1 touch-manipulation items-center justify-center rounded-full bg-gradient-gold px-4 text-sm font-bold text-navy shadow-sm"
+                  >
+                    {t.header.signup}
+                  </AuthNavLink>
+                </div>
               )}
-            </ul>
+            </div>
           </nav>,
           // Portal onto <html>, not <body>: iOS Safari drops taps on
           // position:fixed children of a position:fixed body.
@@ -223,7 +345,7 @@ export function Header() {
   return (
     <>
       <header
-        className={`sticky top-0 border-b bg-[var(--color-paper)]/90 backdrop-blur-lg transition-shadow duration-300 ${
+        className={`sticky top-0 border-b bg-[var(--color-paper)]/95 backdrop-blur-lg transition-shadow duration-300 ${
           open ? "z-[210]" : "z-[90]"
         } ${
           scrolled
@@ -262,14 +384,18 @@ export function Header() {
             </div>
           </nav>
 
-          {/* Compact actions below xl: currency + theme + menu (no crowded mid-nav) */}
+          {/* Compact actions below xl: currency + theme + menu */}
           <div className="relative z-20 flex items-center justify-end gap-1.5 sm:gap-2 xl:hidden">
             <CurrencySelector className="w-[4.25rem] shrink-0" />
             <ThemeToggle />
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}
-              className="relative z-[91] flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border-2 border-navy bg-white text-navy shadow-sm transition-colors hover:bg-[var(--color-paper)] dark:border-gold-light dark:bg-navy dark:text-gold-light dark:hover:bg-navy-soft"
+              className={`relative z-[91] flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border-2 transition-colors ${
+                open
+                  ? "border-navy bg-navy text-white dark:border-gold-light dark:bg-navy-soft dark:text-gold-light"
+                  : "border-navy bg-white text-navy shadow-sm hover:bg-[var(--color-paper)] dark:border-gold-light dark:bg-navy dark:text-gold-light dark:hover:bg-navy-soft"
+              }`}
               aria-label="Toggle menu"
               aria-expanded={open}
               aria-controls="aurix-mobile-nav"
@@ -297,7 +423,7 @@ export function Header() {
             </button>
           </div>
 
-          {/* Wide desktop: tools + auth (never overlaps nav column) */}
+          {/* Wide desktop: tools + auth */}
           <div className="relative z-20 hidden items-center justify-end gap-2 xl:flex">
             <div className="flex shrink-0 items-center gap-1.5">
               <CurrencySelector className="w-[4.5rem] shrink-0" />

@@ -44,16 +44,30 @@ export default function PartnerHomePage() {
         </div>
       </div>
 
-      <Link
-        href="/partner/redeem/"
-        className="flex items-center justify-between rounded-3xl bg-[var(--color-navy)] px-6 py-5 text-white"
-      >
-        <div>
-          <div className="text-lg font-extrabold">Redeem</div>
-          <div className="text-sm text-white/70">Enter or scan recipient code</div>
-        </div>
-        <span className="text-2xl">→</span>
-      </Link>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Link
+          href="/partner/redeem/"
+          className="flex items-center justify-between rounded-3xl bg-[var(--color-navy)] px-6 py-5 text-white"
+        >
+          <div>
+            <div className="text-lg font-extrabold">Redeem</div>
+            <div className="text-sm text-white/70">Enter or scan recipient code</div>
+          </div>
+          <span className="text-2xl">→</span>
+        </Link>
+        <Link
+          href="/partner/wholesale/"
+          className="flex items-center justify-between rounded-3xl border border-[var(--color-line)] bg-[var(--color-paper)] px-6 py-5 text-heading"
+        >
+          <div>
+            <div className="text-lg font-extrabold">Wholesale gold</div>
+            <div className="text-sm text-muted">
+              Restock bars &amp; coins at partner spreads
+            </div>
+          </div>
+          <span className="text-2xl">→</span>
+        </Link>
+      </div>
 
       <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-paper)] p-5">
         <h2 className="font-extrabold text-heading">Open transfers</h2>

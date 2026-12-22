@@ -22,7 +22,7 @@ export default function Home() {
   return (
     <>
       {/* Moss-inspired full-bleed dark hero — one composition, brand-first */}
-      <section className="relative overflow-hidden border-b border-white/10 bg-navy-deep text-white">
+      <section className="relative overflow-x-clip border-b border-white/10 bg-navy-deep text-white">
         <div
           className="pointer-events-none absolute inset-0"
           style={{
@@ -92,7 +92,7 @@ export default function Home() {
       </section>
 
       {/* Interactive product ops — Moss-style hover tabs */}
-      <section className="relative overflow-hidden border-b border-white/10 bg-navy text-white">
+      <section className="relative overflow-x-clip border-b border-white/10 bg-navy text-white">
         <div
           className="pointer-events-none absolute inset-0 opacity-80"
           style={{

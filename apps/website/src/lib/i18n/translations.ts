@@ -11,6 +11,7 @@ export const LOCALES: { code: Locale; label: string; dir: "ltr" | "rtl" }[] = [
 export interface Dictionary {
   pages: PageDictionaries;
   nav: {
+    home: string;
     personal: string;
     send: string;
     partnerWithUs: string;
@@ -33,6 +34,10 @@ export interface Dictionary {
     webApp: string;
     business: string;
     payroll: string;
+    banks: string;
+    vouchers: string;
+    kidsInvest: string;
+    invest: string;
   };
   header: {
     login: string;
@@ -49,8 +54,10 @@ export interface Dictionary {
     tagline2: string;
     sections: {
       Product: string;
+      Investment: string;
       Trust: string;
       Company: string;
+      Explore: string;
     };
   };
   appStore: {
@@ -186,6 +193,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
   en: {
     pages: pageDictionaries.en,
     nav: {
+      home: "Home",
       personal: "Personal",
       send: "Send gold",
       partnerWithUs: "Partner with us",
@@ -208,6 +216,10 @@ export const dictionaries: Record<Locale, Dictionary> = {
       webApp: "Open web app",
       business: "Business",
       payroll: "Payroll benefit",
+      banks: "Banks",
+      vouchers: "Vouchers",
+      kidsInvest: "Kids invest",
+      invest: "Invest",
     },
     header: {
       login: "Log in",
@@ -225,8 +237,10 @@ export const dictionaries: Record<Locale, Dictionary> = {
       tagline2: "Real value, made digital.",
       sections: {
         Product: "Product",
+        Investment: "Investment",
         Trust: "Trust",
         Company: "Company",
+        Explore: "Explore",
       },
     },
     appStore: {
@@ -569,6 +583,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
   de: {
     pages: pageDictionaries.de,
     nav: {
+      home: "Startseite",
       personal: "Privat",
       send: "Gold senden",
       partnerWithUs: "Partner werden",
@@ -591,6 +606,10 @@ export const dictionaries: Record<Locale, Dictionary> = {
       webApp: "Web-App öffnen",
       business: "Business",
       payroll: "Lohn-Benefit",
+      banks: "Banken",
+      vouchers: "Vouchers",
+      kidsInvest: "Kids invest",
+      invest: "Investieren",
     },
     header: {
       login: "Anmelden",
@@ -608,8 +627,10 @@ export const dictionaries: Record<Locale, Dictionary> = {
       tagline2: "Echter Wert, digital gemacht.",
       sections: {
         Product: "Produkt",
+        Investment: "Investment",
         Trust: "Vertrauen",
         Company: "Unternehmen",
+        Explore: "Entdecken",
       },
     },
     appStore: {
@@ -952,6 +973,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
   ar: {
     pages: pageDictionaries.ar,
     nav: {
+      home: "الرئيسية",
       personal: "الأفراد",
       send: "إرسال الذهب",
       partnerWithUs: "كن شريكًا",
@@ -974,6 +996,10 @@ export const dictionaries: Record<Locale, Dictionary> = {
       webApp: "فتح تطبيق الويب",
       business: "الأعمال",
       payroll: "ميزة الرواتب",
+      banks: "البنوك",
+      vouchers: "قسائم Revolution",
+      kidsInvest: "استثمار الأطفال",
+      invest: "استثمر",
     },
     header: {
       login: "تسجيل الدخول",
@@ -991,8 +1017,10 @@ export const dictionaries: Record<Locale, Dictionary> = {
       tagline2: "قيمة حقيقية، بصيغة رقمية.",
       sections: {
         Product: "المنتج",
+        Investment: "الاستثمار",
         Trust: "الثقة",
         Company: "الشركة",
+        Explore: "استكشف",
       },
     },
     appStore: {

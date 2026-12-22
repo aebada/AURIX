@@ -190,6 +190,10 @@ export default function TradePage() {
         source <span className="font-semibold text-heading">{payload?.source ?? quote.source}</span>
         {" · "}
         liveCustody=false. Card pay reserves grams — not vaulted metal and not a BPC mint.{" "}
+        <Link href="/app/wholesale/" className="font-bold underline">
+          Business wholesale (bars &amp; coins)
+        </Link>
+        {" · "}
         <Link href="/invest/" className="font-bold underline">
           Phase 5 invest rules
         </Link>

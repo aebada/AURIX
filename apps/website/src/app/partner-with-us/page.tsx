@@ -67,6 +67,17 @@ export default function PartnerWithUsPage() {
         description="Join the Gold as a Service network across Saudi Arabia, Egypt, Kuwait, UAE, and Qatar. Zero setup fee framing for prospects — commission is configurable per corridor. Listing you as a prospect is not a signed commercial agreement."
       />
 
+      <div className="border-b border-[var(--color-line)] bg-[var(--color-paper)] px-4 py-3 text-center text-sm text-muted">
+        Bank, API, or institutional partnership? Use the{" "}
+        <Link
+          href="/for-business/banks/"
+          className="font-semibold text-gold-dark underline"
+        >
+          Banks track
+        </Link>{" "}
+        — this form is for jewelry, bullion, and exchange locations.
+      </div>
+
       <section className="border-b border-[var(--color-line)] py-12">
         <Container className="grid gap-10 lg:grid-cols-2">
           <div className="space-y-4 text-sm leading-relaxed text-muted">

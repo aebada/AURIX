@@ -18,17 +18,27 @@ import {
   defaultCrossBorderLiveMap,
   isReserveLive,
 } from "@/lib/feature-flags";
+import {
+  defaultInventoryUnits,
+  defaultLowStockAt,
+  getWholesaleSku,
+  quoteWholesaleLines,
+  type WholesaleChannel,
+} from "./wholesale";
 import type {
   CommissionRule,
   CountryCode,
   CrossBorderTransfer,
   Fulfillment,
   GoldServiceState,
+  InventoryLine,
   MetalType,
   PartnerApplication,
   PartnerLocation,
   PartnerStatus,
   TransferStatus,
+  WholesaleOrder,
+  WholesaleOrderStatus,
 } from "./types";
 
 const STORAGE_KEY = "aurix.gold.service.v1";
@@ -43,12 +53,24 @@ function uid(prefix: string) {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
+function seedInventory(): InventoryLine[] {
+  const units = defaultInventoryUnits();
+  const lows = defaultLowStockAt();
+  return Object.keys(units).map((skuId) => ({
+    skuId,
+    unitsOnHand: units[skuId] ?? 0,
+    lowStockAt: lows[skuId] ?? 1,
+  }));
+}
+
 function defaultState(): GoldServiceState {
   return {
     locations: SEED_LOCATIONS,
     transfers: [],
     applications: [],
     commissionRules: DEFAULT_COMMISSION_RULES,
+    inventory: seedInventory(),
+    wholesaleOrders: [],
     // Env/config is the source of truth for live corridors; practice store
     // may only flip a corridor on for local demos after env already allows it.
     crossBorderLive: defaultCrossBorderLiveMap(),
@@ -73,10 +95,18 @@ function readState(): GoldServiceState {
       ...parsed.locations,
       ...SEED_LOCATIONS.filter((l) => !known.has(l.id)),
     ];
+    const inventory =
+      Array.isArray(parsed.inventory) && parsed.inventory.length > 0
+        ? parsed.inventory
+        : seedInventory();
     return {
       ...defaultState(),
       ...parsed,
       locations: merged,
+      inventory,
+      wholesaleOrders: Array.isArray(parsed.wholesaleOrders)
+        ? parsed.wholesaleOrders
+        : [],
       crossBorderLive: {
         ...DEFAULT_CROSS_BORDER_LIVE,
         ...defaultCrossBorderLiveMap(),
@@ -140,6 +170,8 @@ export function estimateFees(
 type GoldServiceApi = {
   state: GoldServiceState;
   locations: PartnerLocation[];
+  inventory: InventoryLine[];
+  wholesaleOrders: WholesaleOrder[];
   filterLocations: (opts: {
     country?: CountryCode | "";
     city?: string;
@@ -176,6 +208,18 @@ type GoldServiceApi = {
   setPartnerSession: (v: boolean) => void;
   markInvited: (locationId: string) => void;
   setCorridorLive: (key: string, live: boolean) => void;
+  /** Partner / B2B wholesale replenishment request (practice). */
+  placeWholesaleOrder: (input: {
+    channel: WholesaleChannel;
+    lines: Array<{ skuId: string; units: number }>;
+    note?: string;
+    pricePerGramEur?: number;
+  }) => { ok: true; order: WholesaleOrder } | { ok: false; error: string };
+  advanceWholesaleOrder: (id: string, status: WholesaleOrderStatus) => void;
+  /** Mark received and add units to partner inventory (partner channel). */
+  receiveWholesaleOrder: (id: string) => { ok: boolean; message: string };
+  inventoryGramsOnHand: (metal?: MetalType) => number;
+  lowStockLines: () => InventoryLine[];
   resetDemo: () => void;
 };
 
@@ -245,6 +289,8 @@ export function GoldServiceProvider({ children }: { children: ReactNode }) {
     return {
       state,
       locations: state.locations,
+      inventory: state.inventory,
+      wholesaleOrders: state.wholesaleOrders,
       filterLocations,
       getLocation: (id) => state.locations.find((l) => l.id === id),
       createTransfer: (input) => {
@@ -406,6 +452,102 @@ export function GoldServiceProvider({ children }: { children: ReactNode }) {
           crossBorderLive: { ...state.crossBorderLive, [key]: next },
         });
       },
+      placeWholesaleOrder: (input) => {
+        const quoted = quoteWholesaleLines(
+          input.channel,
+          input.lines,
+          input.pricePerGramEur,
+        );
+        if ("error" in quoted) return { ok: false, error: quoted.error };
+        const order: WholesaleOrder = {
+          id: uid("wso"),
+          channel: input.channel,
+          lines: quoted.lines.map((l) => ({
+            skuId: l.sku.id,
+            label: l.sku.label,
+            units: l.units,
+            grams: l.grams,
+            unitAllInEur: l.unitAllInEur,
+            lineTotalEur: l.lineTotalEur,
+          })),
+          totalGrams: quoted.totalGrams,
+          metalCostEur: quoted.metalCostEur,
+          spreadEur: quoted.spreadEur,
+          totalEur: quoted.totalEur,
+          blendedSpreadPct: quoted.blendedSpreadPct,
+          tierLabel: quoted.tier.label,
+          status: "requested",
+          createdAt: new Date().toISOString(),
+          note: input.note,
+        };
+        commit({
+          ...state,
+          wholesaleOrders: [order, ...state.wholesaleOrders],
+        });
+        return { ok: true, order };
+      },
+      advanceWholesaleOrder: (id, status) => {
+        const wholesaleOrders = state.wholesaleOrders.map((o) =>
+          o.id === id ? { ...o, status } : o,
+        );
+        commit({ ...state, wholesaleOrders });
+      },
+      receiveWholesaleOrder: (id) => {
+        const order = state.wholesaleOrders.find((o) => o.id === id);
+        if (!order) return { ok: false, message: "Order not found" };
+        if (order.status === "received") {
+          return { ok: false, message: "Already received" };
+        }
+        if (order.status === "cancelled") {
+          return { ok: false, message: "Order cancelled" };
+        }
+        let inventory = [...state.inventory];
+        if (order.channel === "partner") {
+          for (const line of order.lines) {
+            const idx = inventory.findIndex((i) => i.skuId === line.skuId);
+            if (idx >= 0) {
+              inventory[idx] = {
+                ...inventory[idx]!,
+                unitsOnHand: inventory[idx]!.unitsOnHand + line.units,
+              };
+            } else {
+              inventory = [
+                ...inventory,
+                {
+                  skuId: line.skuId,
+                  unitsOnHand: line.units,
+                  lowStockAt: defaultLowStockAt()[line.skuId] ?? 1,
+                },
+              ];
+            }
+          }
+        }
+        const wholesaleOrders = state.wholesaleOrders.map((o) =>
+          o.id === id
+            ? {
+                ...o,
+                status: "received" as const,
+                receivedAt: new Date().toISOString(),
+              }
+            : o,
+        );
+        commit({ ...state, inventory, wholesaleOrders });
+        return {
+          ok: true,
+          message:
+            order.channel === "partner"
+              ? "Stock received into practice inventory."
+              : "Wholesale order marked received (business channel — wallet credit is separate).",
+        };
+      },
+      inventoryGramsOnHand: (metal = "gold") =>
+        state.inventory.reduce((sum, line) => {
+          const s = getWholesaleSku(line.skuId);
+          if (!s || s.metal !== metal) return sum;
+          return sum + s.grams * line.unitsOnHand;
+        }, 0),
+      lowStockLines: () =>
+        state.inventory.filter((l) => l.unitsOnHand <= l.lowStockAt),
       resetDemo: () => commit(defaultState()),
     };
   }, [state, commit]);

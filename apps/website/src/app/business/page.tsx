@@ -13,8 +13,8 @@ import { HeroShowcase } from "@/components/HeroShowcase";
 const verticals = [
   {
     title: "Banks",
-    body: "Open-banking style linking, settlement visibility, and institutional onboarding pathways — designed for licensed partners, not as a bank itself.",
-    href: "/partners#banks",
+    body: "Gold-backed wallet embed, B2B API licensing, remittance last-mile, and payroll co-sell — for licensed banks, not a jewelry-store application.",
+    href: "/for-business/banks/",
   },
   {
     title: "Payments",
@@ -37,6 +37,10 @@ const capabilities = [
   {
     title: "Company multi-wallets",
     body: "Separate treasury, payroll, and ops pockets in practice mode — switch contexts like a modern business neobank.",
+  },
+  {
+    title: "Wholesale gold",
+    body: "Buy allocated gold in bar and coin packs at B2B wholesale spreads — treasury builds without a factory catalog.",
   },
   {
     title: "Team seats & roles",
@@ -97,10 +101,22 @@ export default function BusinessPage() {
                 Create account
               </AuthNavLink>
               <Link
+                href="/app/wholesale/"
+                className="rounded-full border border-[var(--color-line)] px-7 py-3.5 text-sm font-bold text-heading hover:border-navy"
+              >
+                Wholesale gold
+              </Link>
+              <Link
                 href="/for-business/payroll/"
                 className="rounded-full border border-[var(--color-line)] px-7 py-3.5 text-sm font-bold text-heading hover:border-navy"
               >
                 AURIX for Payroll
+              </Link>
+              <Link
+                href="/for-business/banks/"
+                className="rounded-full border border-[var(--color-line)] px-7 py-3.5 text-sm font-bold text-heading hover:border-navy"
+              >
+                AURIX for Banks
               </Link>
               <Link
                 href="/contact?role=business"

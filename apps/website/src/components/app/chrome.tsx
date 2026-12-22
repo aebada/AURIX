@@ -23,11 +23,13 @@ const NAV: {
   { href: "/app/transactions/", label: "Transactions", section: "Account" },
   { href: "/app/wallet/", label: "Wallet", section: "Account" },
   { href: "/app/trade/", label: "Order gold", section: "Money" },
+  { href: "/app/wholesale/", label: "Wholesale gold", section: "Money" },
+  { href: "/app/invest/", label: "Invest (recorded)", section: "Money" },
   { href: "/app/payments/", label: "Payments", section: "Money" },
   { href: "/app/markets/", label: "Markets", section: "Money" },
-  { href: "/app/vouchers/", label: "Vouchers", section: "Money" },
+  { href: "/app/vouchers/", label: "Vouchers & gifts", section: "Money" },
   { href: "/app/business/", label: "Business", section: "Org" },
-  { href: "/app/family/", label: "Kids / Family", section: "Org" },
+  { href: "/app/family/", label: "Kids invest", section: "Org" },
   { href: "/app/profile/", label: "Profile", section: "Org" },
 ];
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppPage } from "@/components/app/AppShell";
 import {
@@ -305,7 +306,10 @@ export default function BusinessPage() {
 
       <Notice tone="ok">
         Live reserves are not enabled yet — balances and payouts are practice
-        only. No live custody, deposits, or redemptions.
+        only. No live custody, deposits, or redemptions.{" "}
+        <Link href="/app/wholesale/" className="font-bold underline">
+          Wholesale gold (bars &amp; coins)
+        </Link>
       </Notice>
 
       <div className="flex flex-wrap gap-2">

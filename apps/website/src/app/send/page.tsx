@@ -122,7 +122,7 @@ function SendWizard() {
                 ))}
               </div>
               <div className="flex flex-wrap gap-2">
-                {[1, 5, 10].map((g) => (
+                {[1, 2.5, 5, 10, 20, 50].map((g) => (
                   <button
                     key={g}
                     type="button"
@@ -145,6 +145,10 @@ function SendWizard() {
                   className="w-28 rounded-xl border border-[var(--color-line)] px-3 py-2 text-sm"
                 />
               </div>
+              <p className="text-xs text-muted">
+                Denominations mirror partner wholesale bar sizes for pickup
+                fulfillment.
+              </p>
               <p className="text-sm text-muted">
                 {p.practicePrice.replace("{total}", fees.total.toFixed(2))}
               </p>

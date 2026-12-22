@@ -107,6 +107,46 @@ export interface CommissionRule {
   updatedAt: string;
 }
 
+/** Partner counter stock for a wholesale denomination (SKU). */
+export interface InventoryLine {
+  skuId: string;
+  unitsOnHand: number;
+  lowStockAt: number;
+}
+
+export type WholesaleOrderStatus =
+  | "requested"
+  | "confirmed"
+  | "shipped"
+  | "received"
+  | "cancelled";
+
+export interface WholesaleOrderLine {
+  skuId: string;
+  label: string;
+  units: number;
+  grams: number;
+  unitAllInEur: number;
+  lineTotalEur: number;
+}
+
+/** Partner replenishment or B2B bulk buy — practice until custody is live. */
+export interface WholesaleOrder {
+  id: string;
+  channel: "partner" | "business";
+  lines: WholesaleOrderLine[];
+  totalGrams: number;
+  metalCostEur: number;
+  spreadEur: number;
+  totalEur: number;
+  blendedSpreadPct: number;
+  tierLabel: string;
+  status: WholesaleOrderStatus;
+  createdAt: string;
+  receivedAt?: string;
+  note?: string;
+}
+
 export type CorridorKey = `${CountryCode}-${CountryCode}`;
 
 export interface GoldServiceState {
@@ -114,6 +154,9 @@ export interface GoldServiceState {
   transfers: CrossBorderTransfer[];
   applications: PartnerApplication[];
   commissionRules: CommissionRule[];
+  /** On-hand stock by wholesale denomination (partner panel). */
+  inventory: InventoryLine[];
+  wholesaleOrders: WholesaleOrder[];
   /** Per-corridor live settlement — always false until licensed. */
   crossBorderLive: Record<string, boolean>;
   reserveLive: boolean;

@@ -138,6 +138,37 @@
 
 html {
   scroll-behavior: smooth;
+  /* Keep a visible thumb on navy heroes — OS overlay bars vanish on black. */
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-gold, #c9a227) 70%, #fff)
+    color-mix(in srgb, var(--color-navy, #12162c) 35%, transparent);
+}
+
+html::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+html::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--color-navy, #12162c) 18%, transparent);
+}
+
+html::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-gold-light, #e4c76b) 85%, #fff),
+    color-mix(in srgb, var(--color-gold, #c9a227) 90%, #8a7018)
+  );
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+  background: var(--color-gold-light, #e4c76b);
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 body {
@@ -146,6 +177,7 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.2s ease, color 0.2s ease;
+  overflow-x: clip;
 }
 
 ::selection {

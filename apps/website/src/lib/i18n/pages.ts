@@ -222,6 +222,7 @@ export const pageDictionaries = {
           tagline: "For merchants and companies",
           features: [
             "Company wallets with multi-user access",
+            "Wholesale gold bars & coins (bulk spreads)",
             "Merchant payment acceptance",
             "Invoicing and business reporting",
             "API key management",
@@ -1212,6 +1213,7 @@ export const pageDictionaries = {
           tagline: "Für Händler und Unternehmen",
           features: [
             "Firmen-Wallets mit Mehrbenutzerzugriff",
+            "Wholesale-Goldbarren & -münzen (Bulk-Spreads)",
             "Händler-Zahlungsannahme",
             "Rechnungsstellung und Business-Reporting",
             "API-Schlüsselverwaltung",
@@ -2200,6 +2202,7 @@ export const pageDictionaries = {
           tagline: "للتجار والشركات",
           features: [
             "محافظ شركات بوصول متعدد المستخدمين",
+            "ذهب جملة — سبائك وعملات (هوامش بالجملة)",
             "قبول مدفوعات التجار",
             "فوترة وتقارير أعمال",
             "إدارة مفاتيح الواجهة البرمجية",

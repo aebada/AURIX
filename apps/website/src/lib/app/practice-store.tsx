@@ -18,10 +18,38 @@ import {
   type PracticeState,
   type TeamInvite,
   type TeamMember,
+  type KidsCoinPlan,
+  type KreditPartner,
+  type KreditPartnerCategory,
+  type KreditPartnerRole,
+  type KreditSpendAt,
+  type MetalKredit,
   type Voucher,
+  type VoucherAudience,
+  type VoucherSpendAt,
+  type VoucherUnit,
   type Wallet,
   type WalletKind,
 } from "./types";
+import { seedKreditPartners } from "@/lib/kredit";
+
+const BPC_GRAMS = 0.0001;
+/** Practice max loan-to-value against locked metal. */
+export const KREDIT_MAX_LTV = 0.6;
+/** One-time service fee rate (Islamic-style — not interest). */
+export const KREDIT_SERVICE_FEE_RATE = 0.015;
+
+export type CreateVoucherOpts = {
+  note?: string;
+  fromWalletId?: string;
+  audience?: VoucherAudience;
+  spendAt?: VoucherSpendAt;
+  unit?: VoucherUnit;
+  /** When unit is gold_bpc, face value in BPC coins. */
+  amountBpc?: number;
+  /** Gift recipient name/email — marks voucher as gifted at create. */
+  giftTo?: string;
+};
 
 const STORAGE_KEY = "aurix.app.practice.v3";
 const CHANGE_EVENT = "aurix-practice-change";
@@ -155,6 +183,9 @@ function seedState(): PracticeState {
       },
     ],
     vouchers: [],
+    kidsCoinPlans: [],
+    kredits: [],
+    kreditPartners: seedKreditPartners(),
   };
 }
 
@@ -171,7 +202,26 @@ function readState(): PracticeState {
     return cachedState;
   }
   try {
-    cachedState = JSON.parse(raw) as PracticeState;
+    const parsed = JSON.parse(raw) as PracticeState;
+    cachedState = {
+      ...seedState(),
+      ...parsed,
+      vouchers: (parsed.vouchers ?? []).map((v) => ({
+        ...v,
+        unit: v.unit ?? "eur",
+        audience: v.audience ?? "individual",
+        spendAt: v.spendAt ?? "any_partner",
+      })),
+      kidsCoinPlans: parsed.kidsCoinPlans ?? [],
+      kredits: (parsed.kredits ?? []).map((k) => ({
+        ...k,
+        availableEur: k.availableEur ?? k.principalEur,
+      })),
+      kreditPartners:
+        parsed.kreditPartners?.length
+          ? parsed.kreditPartners
+          : seedKreditPartners(),
+    };
   } catch {
     cachedState = seedState();
   }
@@ -267,6 +317,11 @@ interface PracticeApi {
   reset: () => void;
   walletTotal: (w: Wallet) => number;
   buy: (metal: Metal, fiatAmount: number) => string | null;
+  /**
+   * Business wholesale buy by grams — lower spread than retail, business wallet
+   * only. Returns error string or null on success.
+   */
+  buyWholesaleGold: (grams: number, spreadPct?: number) => string | null;
   sell: (metal: Metal, grams: number) => string | null;
   sendExternal: (amountEur: number, toLabel: string) => string | null;
   receiveExternal: (amountEur: number, fromLabel: string) => string | null;
@@ -278,7 +333,7 @@ interface PracticeApi {
   contributeToVault: (grams: number) => string | null;
   createVoucher: (
     amountEur: number,
-    note?: string,
+    noteOrOpts?: string | CreateVoucherOpts,
     fromWalletId?: string,
   ) => string | null;
   giftVoucher: (voucherId: string, giftTo: string) => string | null;
@@ -303,8 +358,52 @@ interface PracticeApi {
     approve: boolean,
   ) => string | null;
   addKidsWallet: (name: string) => string | null;
+  /** Parent monthly coin plan for a child — accumulates until collect. */
+  subscribeKidsCoins: (
+    childWalletId: string,
+    monthlyBpc: number,
+    note?: string,
+  ) => string | null;
+  setKidsCoinPlanStatus: (
+    planId: string,
+    status: "active" | "paused" | "cancelled",
+  ) => string | null;
+  /** Simulate next monthly contribution (debit Personal fiat → lock BPC). */
+  contributeKidsCoins: (planId: string) => string | null;
+  /** Move accumulated BPC into the child's gold pocket. */
+  collectKidsCoins: (planId: string) => string | null;
+  openKredit: (input: {
+    metal: Metal;
+    collateralGrams: number;
+    principalEur: number;
+    spendAt?: KreditSpendAt;
+    providerPartnerId?: string;
+    note?: string;
+  }) => string | null;
+  repayKredit: (kreditId: string) => string | null;
+  /** Spend drawn Kredit at an accepting merchant / shop. */
+  spendKreditAtPartner: (
+    kreditId: string,
+    partnerId: string,
+    amountEur: number,
+  ) => string | null;
+  registerKreditPartner: (input: {
+    name: string;
+    role: KreditPartnerRole;
+    category: KreditPartnerCategory;
+    metals: Metal[];
+    city: string;
+    capacityEur?: number;
+  }) => string | null;
+  setKreditPartnerRole: (
+    partnerId: string,
+    role: KreditPartnerRole,
+  ) => string | null;
   txnsForActive: AppTxn[];
   vouchers: Voucher[];
+  kidsCoinPlans: KidsCoinPlan[];
+  kredits: MetalKredit[];
+  kreditPartners: KreditPartner[];
 }
 
 const PracticeContext = createContext<PracticeApi | null>(null);
@@ -377,6 +476,43 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       w.id,
       "buy",
       `Practice buy ${metal}`,
+      `+${fmtGrams(grams)}`,
+    );
+    writeState(next);
+    return null;
+  }, []);
+
+  const buyWholesaleGold = useCallback((grams: number, spreadPct?: number) => {
+    const s = readState();
+    if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+    if (grams <= 0) return "Enter grams greater than zero";
+    const w = s.wallets.find((x) => x.id === s.activeWalletId);
+    if (!w) return "No active wallet";
+    if (w.kind !== "business") {
+      return "Wholesale gold is for the Business wallet — switch wallets first.";
+    }
+    const price = PRACTICE_PRICES.goldEurPerGram;
+    const metalCost = grams * price;
+    const rate =
+      spreadPct ?? PRACTICE_PRICES.wholesaleBusinessFeeRate;
+    const fee = metalCost * rate;
+    const total = metalCost + fee;
+    if (total > w.balances.fiatEur + 1e-9) {
+      return `Insufficient fiat (need ${fmtEur(total)})`;
+    }
+    let next = updateWallet(s, w.id, (cur) => ({
+      ...cur,
+      balances: {
+        ...cur.balances,
+        fiatEur: cur.balances.fiatEur - total,
+        goldGrams: cur.balances.goldGrams + grams,
+      },
+    }));
+    next = pushTxn(
+      next,
+      w.id,
+      "buy",
+      `Wholesale gold (${(rate * 100).toFixed(2)}% spread)`,
       `+${fmtGrams(grams)}`,
     );
     writeState(next);
@@ -568,41 +704,78 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const createVoucher = useCallback(
-    (amountEur: number, note?: string, fromWalletId?: string) => {
+    (amountEur: number, noteOrOpts?: string | CreateVoucherOpts, fromWalletId?: string) => {
+      const opts: CreateVoucherOpts =
+        typeof noteOrOpts === "string" || noteOrOpts === undefined
+          ? { note: noteOrOpts, fromWalletId }
+          : { ...noteOrOpts, fromWalletId: noteOrOpts.fromWalletId ?? fromWalletId };
+
       const s = readState();
       if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
-      if (amountEur <= 0) return "Enter an amount greater than zero";
-      const walletId = fromWalletId ?? s.activeWalletId;
+
+      const unit: VoucherUnit = opts.unit ?? "eur";
+      const audience: VoucherAudience = opts.audience ?? "individual";
+      const spendAt: VoucherSpendAt = opts.spendAt ?? "any_partner";
+      const giftTo = opts.giftTo?.trim() || undefined;
+      const walletId = opts.fromWalletId ?? s.activeWalletId;
       const w = s.wallets.find((x) => x.id === walletId);
       if (!w) return "No active wallet";
-      if (amountEur > w.balances.fiatEur + 1e-9) return "Insufficient fiat";
-      const code = `AURIX-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+      let faceEur = amountEur;
+      let amountBpc: number | undefined;
+      let debitFiat = 0;
+      let debitGold = 0;
+
+      if (unit === "gold_bpc") {
+        amountBpc = Math.max(0, Math.round(opts.amountBpc ?? amountEur));
+        if (amountBpc <= 0) return "Enter BPC coins greater than zero";
+        debitGold = amountBpc * BPC_GRAMS;
+        faceEur = Number((debitGold * PRACTICE_PRICES.goldEurPerGram).toFixed(2));
+        if (debitGold > w.balances.goldGrams + 1e-12) {
+          return "Insufficient gold coins in this wallet";
+        }
+      } else {
+        if (faceEur <= 0) return "Enter an amount greater than zero";
+        debitFiat = faceEur;
+        if (debitFiat > w.balances.fiatEur + 1e-9) return "Insufficient fiat";
+      }
+
+      const code = `RV-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       const voucher: Voucher = {
         id: uid("v"),
         code,
-        amountEur,
-        status: "active",
+        amountEur: faceEur,
+        amountBpc,
+        unit,
+        audience,
+        spendAt,
+        status: giftTo ? "gifted" : "active",
         fromWalletId: w.id,
+        giftTo,
         createdAt: new Date().toISOString(),
-        note,
+        note: opts.note,
       };
+
       let next = updateWallet(s, w.id, (cur) => ({
         ...cur,
         balances: {
           ...cur.balances,
-          fiatEur: cur.balances.fiatEur - amountEur,
+          fiatEur: cur.balances.fiatEur - debitFiat,
+          goldGrams: cur.balances.goldGrams - debitGold,
         },
       }));
-      next = {
-        ...next,
-        vouchers: [voucher, ...next.vouchers],
-      };
+      next = { ...next, vouchers: [voucher, ...next.vouchers] };
+      const label = giftTo
+        ? `Gift Revolution Voucher ${code} → ${giftTo}`
+        : `Created Revolution Voucher ${code}`;
       next = pushTxn(
         next,
         w.id,
         "voucher",
-        `Created voucher ${code}`,
-        `-${fmtEur(amountEur)}`,
+        label,
+        unit === "gold_bpc"
+          ? `-${amountBpc} BPC`
+          : `-${fmtEur(faceEur)}`,
       );
       writeState(next);
       return null;
@@ -635,11 +808,16 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
     );
     if (!v) return "Invalid or already redeemed code";
     if (!s.wallets.some((w) => w.id === intoWalletId)) return "Wallet not found";
+    const unit = v.unit ?? "eur";
+    const bpc = v.amountBpc ?? 0;
+    const goldGrams = unit === "gold_bpc" ? bpc * BPC_GRAMS : 0;
     let next = updateWallet(s, intoWalletId, (cur) => ({
       ...cur,
       balances: {
         ...cur.balances,
-        fiatEur: cur.balances.fiatEur + v.amountEur,
+        fiatEur:
+          unit === "eur" ? cur.balances.fiatEur + v.amountEur : cur.balances.fiatEur,
+        goldGrams: cur.balances.goldGrams + goldGrams,
       },
     }));
     next = {
@@ -659,7 +837,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       intoWalletId,
       "voucher",
       `Redeemed ${v.code}`,
-      `+${fmtEur(v.amountEur)}`,
+      unit === "gold_bpc" ? `+${bpc} BPC` : `+${fmtEur(v.amountEur)}`,
     );
     writeState(next);
     return null;
@@ -980,6 +1158,417 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
     return null;
   }, []);
 
+  const subscribeKidsCoins = useCallback(
+    (childWalletId: string, monthlyBpc: number, note?: string) => {
+      const s = readState();
+      if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+      const child = s.wallets.find((w) => w.id === childWalletId && w.kind === "kids");
+      if (!child) return "Choose a kids wallet";
+      if (!(monthlyBpc > 0)) return "Enter monthly coins greater than zero";
+      const existing = (s.kidsCoinPlans ?? []).find(
+        (p) => p.childWalletId === childWalletId && p.status !== "cancelled",
+      );
+      if (existing) return "This child already has an active or paused plan";
+      const now = new Date();
+      const next = new Date(now);
+      next.setMonth(next.getMonth() + 1);
+      const plan: KidsCoinPlan = {
+        id: uid("kplan"),
+        childWalletId,
+        monthlyBpc: Math.round(monthlyBpc),
+        status: "active",
+        accumulatedBpc: 0,
+        collectedBpc: 0,
+        createdAt: now.toISOString(),
+        nextContributionAt: next.toISOString(),
+        note,
+      };
+      writeState({
+        ...s,
+        kidsCoinPlans: [plan, ...(s.kidsCoinPlans ?? [])],
+      });
+      return null;
+    },
+    [],
+  );
+
+  const setKidsCoinPlanStatus = useCallback(
+    (planId: string, status: "active" | "paused" | "cancelled") => {
+      const s = readState();
+      const plan = (s.kidsCoinPlans ?? []).find((p) => p.id === planId);
+      if (!plan) return "Plan not found";
+      writeState({
+        ...s,
+        kidsCoinPlans: s.kidsCoinPlans.map((p) =>
+          p.id === planId ? { ...p, status } : p,
+        ),
+      });
+      return null;
+    },
+    [],
+  );
+
+  const contributeKidsCoins = useCallback((planId: string) => {
+    const s = readState();
+    if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+    const plan = (s.kidsCoinPlans ?? []).find((p) => p.id === planId);
+    if (!plan || plan.status !== "active") return "Plan is not active";
+    const personal = s.wallets.find((w) => w.kind === "personal");
+    if (!personal) return "Personal wallet missing";
+    const grams = plan.monthlyBpc * BPC_GRAMS;
+    const costEur = Number((grams * PRACTICE_PRICES.goldEurPerGram).toFixed(2));
+    if (costEur > personal.balances.fiatEur + 1e-9) {
+      return "Insufficient fiat in Personal for this month's coins";
+    }
+    const now = new Date();
+    const nextDue = new Date(now);
+    nextDue.setMonth(nextDue.getMonth() + 1);
+    let next = updateWallet(s, personal.id, (cur) => ({
+      ...cur,
+      balances: {
+        ...cur.balances,
+        fiatEur: cur.balances.fiatEur - costEur,
+      },
+    }));
+    next = {
+      ...next,
+      kidsCoinPlans: next.kidsCoinPlans.map((p) =>
+        p.id === planId
+          ? {
+              ...p,
+              accumulatedBpc: p.accumulatedBpc + plan.monthlyBpc,
+              lastContributionAt: now.toISOString(),
+              nextContributionAt: nextDue.toISOString(),
+            }
+          : p,
+      ),
+    };
+    const child = next.wallets.find((w) => w.id === plan.childWalletId);
+    next = pushTxn(
+      next,
+      personal.id,
+      "kids_invest",
+      `Kids coins → ${child?.name ?? "child"} (+${plan.monthlyBpc} BPC locked)`,
+      `-${fmtEur(costEur)}`,
+    );
+    writeState(next);
+    return null;
+  }, []);
+
+  const collectKidsCoins = useCallback((planId: string) => {
+    const s = readState();
+    if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+    const plan = (s.kidsCoinPlans ?? []).find((p) => p.id === planId);
+    if (!plan) return "Plan not found";
+    if (plan.accumulatedBpc <= 0) return "Nothing to collect yet";
+    const child = s.wallets.find((w) => w.id === plan.childWalletId);
+    if (!child) return "Kids wallet missing";
+    const grams = plan.accumulatedBpc * BPC_GRAMS;
+    const moved = plan.accumulatedBpc;
+    let next = updateWallet(s, child.id, (cur) => ({
+      ...cur,
+      balances: {
+        ...cur.balances,
+        goldGrams: cur.balances.goldGrams + grams,
+      },
+    }));
+    next = {
+      ...next,
+      kidsCoinPlans: next.kidsCoinPlans.map((p) =>
+        p.id === planId
+          ? {
+              ...p,
+              accumulatedBpc: 0,
+              collectedBpc: p.collectedBpc + moved,
+            }
+          : p,
+      ),
+    };
+    next = pushTxn(
+      next,
+      child.id,
+      "kids_invest",
+      `Collected kids coins (+${moved} BPC)`,
+      `+${fmtGrams(grams)} Au`,
+    );
+    writeState(next);
+    return null;
+  }, []);
+
+  const openKredit = useCallback(
+    (input: {
+      metal: Metal;
+      collateralGrams: number;
+      principalEur: number;
+      spendAt?: KreditSpendAt;
+      providerPartnerId?: string;
+      note?: string;
+    }) => {
+      const s = readState();
+      if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+      const w = s.wallets.find((x) => x.id === s.activeWalletId);
+      if (!w) return "No active wallet";
+      if (w.kind === "kids") return "Kids wallets cannot open Kredit";
+      const grams = Number(input.collateralGrams);
+      const want = Number(input.principalEur);
+      if (!(grams > 0)) return "Enter collateral grams greater than zero";
+      if (!(want > 0)) return "Enter a borrow amount greater than zero";
+      const available =
+        input.metal === "gold" ? w.balances.goldGrams : w.balances.silverGrams;
+      if (grams > available + 1e-12) {
+        return `Insufficient ${input.metal} in ${w.name}`;
+      }
+      const px =
+        input.metal === "gold"
+          ? PRACTICE_PRICES.goldEurPerGram
+          : PRACTICE_PRICES.silverEurPerGram;
+      const collateralValue = grams * px;
+      const maxPrincipal = Number((collateralValue * KREDIT_MAX_LTV).toFixed(2));
+      if (want > maxPrincipal + 0.01) {
+        return `Max borrow at ${Math.round(KREDIT_MAX_LTV * 100)}% LTV is ${fmtEur(maxPrincipal)}`;
+      }
+      const principalEur = Number(want.toFixed(2));
+      const serviceFeeEur = Number(
+        (principalEur * KREDIT_SERVICE_FEE_RATE).toFixed(2),
+      );
+      const netCredit = Number((principalEur - serviceFeeEur).toFixed(2));
+
+      let provider: KreditPartner | undefined;
+      if (input.providerPartnerId) {
+        provider = (s.kreditPartners ?? []).find(
+          (p) => p.id === input.providerPartnerId,
+        );
+        if (!provider || provider.status !== "active") {
+          return "Credit provider not found or paused";
+        }
+        if (provider.role === "acceptor") {
+          return "This partner only accepts spend — choose a provider";
+        }
+        if (!provider.metals.includes(input.metal)) {
+          return `Provider does not underwrite ${input.metal}`;
+        }
+        const headroom = provider.capacityEur - provider.fundedEur;
+        if (principalEur > headroom + 0.01) {
+          return `Provider capacity left: ${fmtEur(Math.max(0, headroom))}`;
+        }
+      }
+
+      const kredit: MetalKredit = {
+        id: uid("kredit"),
+        walletId: w.id,
+        metal: input.metal,
+        collateralGrams: grams,
+        principalEur,
+        availableEur: netCredit,
+        serviceFeeEur,
+        ltv: collateralValue > 0 ? principalEur / collateralValue : 0,
+        status: "open",
+        spendAt: input.spendAt ?? "liquidity",
+        providerPartnerId: provider?.id,
+        createdAt: new Date().toISOString(),
+        note: input.note,
+      };
+      let next = updateWallet(s, w.id, (cur) => ({
+        ...cur,
+        balances: {
+          ...cur.balances,
+          fiatEur: cur.balances.fiatEur + netCredit,
+          goldGrams:
+            input.metal === "gold"
+              ? cur.balances.goldGrams - grams
+              : cur.balances.goldGrams,
+          silverGrams:
+            input.metal === "silver"
+              ? cur.balances.silverGrams - grams
+              : cur.balances.silverGrams,
+        },
+      }));
+      next = {
+        ...next,
+        kredits: [kredit, ...(next.kredits ?? [])],
+        kreditPartners: provider
+          ? next.kreditPartners.map((p) =>
+              p.id === provider!.id
+                ? { ...p, fundedEur: p.fundedEur + principalEur }
+                : p,
+            )
+          : next.kreditPartners,
+      };
+      const providerLabel = provider ? ` via ${provider.name}` : "";
+      next = pushTxn(
+        next,
+        w.id,
+        "kredit",
+        `Kredit open · ${input.metal} ${fmtGrams(grams)} locked${providerLabel}`,
+        `+${fmtEur(netCredit)} (fee ${fmtEur(serviceFeeEur)})`,
+      );
+      writeState(next);
+      return null;
+    },
+    [],
+  );
+
+  const repayKredit = useCallback((kreditId: string) => {
+    const s = readState();
+    if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+    const k = (s.kredits ?? []).find((x) => x.id === kreditId);
+    if (!k || k.status !== "open") return "Kredit not found or already closed";
+    const w = s.wallets.find((x) => x.id === k.walletId);
+    if (!w) return "Wallet missing";
+    if (k.principalEur > w.balances.fiatEur + 1e-9) {
+      return `Need ${fmtEur(k.principalEur)} fiat to repay`;
+    }
+    let next = updateWallet(s, w.id, (cur) => ({
+      ...cur,
+      balances: {
+        ...cur.balances,
+        fiatEur: cur.balances.fiatEur - k.principalEur,
+        goldGrams:
+          k.metal === "gold"
+            ? cur.balances.goldGrams + k.collateralGrams
+            : cur.balances.goldGrams,
+        silverGrams:
+          k.metal === "silver"
+            ? cur.balances.silverGrams + k.collateralGrams
+            : cur.balances.silverGrams,
+      },
+    }));
+    next = {
+      ...next,
+      kredits: next.kredits.map((x) =>
+        x.id === kreditId
+          ? { ...x, status: "repaid" as const, repaidAt: new Date().toISOString() }
+          : x,
+      ),
+    };
+    next = pushTxn(
+      next,
+      w.id,
+      "kredit",
+      `Kredit repaid · ${k.metal} collateral released`,
+      `-${fmtEur(k.principalEur)}`,
+    );
+    writeState(next);
+    return null;
+  }, []);
+
+  const spendKreditAtPartner = useCallback(
+    (kreditId: string, partnerId: string, amountEur: number) => {
+      const s = readState();
+      if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+      const k = (s.kredits ?? []).find((x) => x.id === kreditId);
+      if (!k || k.status !== "open") return "Open Kredit required";
+      const partner = (s.kreditPartners ?? []).find((p) => p.id === partnerId);
+      if (!partner || partner.status !== "active") {
+        return "Merchant partner not found or paused";
+      }
+      if (partner.role === "provider") {
+        return "This partner only provides credit — pick an acceptor shop";
+      }
+      const amount = Number(amountEur);
+      if (!(amount > 0)) return "Enter a spend amount greater than zero";
+      if (amount > k.availableEur + 1e-9) {
+        return `Only ${fmtEur(k.availableEur)} left on this Kredit`;
+      }
+      const w = s.wallets.find((x) => x.id === k.walletId);
+      if (!w) return "Wallet missing";
+      if (amount > w.balances.fiatEur + 1e-9) {
+        return "Insufficient fiat in wallet for this spend";
+      }
+      let next = updateWallet(s, w.id, (cur) => ({
+        ...cur,
+        balances: {
+          ...cur.balances,
+          fiatEur: cur.balances.fiatEur - amount,
+        },
+      }));
+      next = {
+        ...next,
+        kredits: next.kredits.map((x) =>
+          x.id === kreditId
+            ? { ...x, availableEur: Number((x.availableEur - amount).toFixed(2)) }
+            : x,
+        ),
+        kreditPartners: next.kreditPartners.map((p) =>
+          p.id === partnerId
+            ? {
+                ...p,
+                acceptedVolumeEur: Number(
+                  (p.acceptedVolumeEur + amount).toFixed(2),
+                ),
+              }
+            : p,
+        ),
+      };
+      next = pushTxn(
+        next,
+        w.id,
+        "kredit",
+        `Kredit spend @ ${partner.name}`,
+        `-${fmtEur(amount)}`,
+      );
+      writeState(next);
+      return null;
+    },
+    [],
+  );
+
+  const registerKreditPartner = useCallback(
+    (input: {
+      name: string;
+      role: KreditPartnerRole;
+      category: KreditPartnerCategory;
+      metals: Metal[];
+      city: string;
+      capacityEur?: number;
+    }) => {
+      const s = readState();
+      if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+      const name = input.name.trim();
+      if (!name) return "Enter a partner / shop name";
+      if (!input.metals.length) return "Select gold and/or silver";
+      const capacity =
+        input.role === "acceptor"
+          ? 0
+          : Math.max(0, Number(input.capacityEur) || 10000);
+      const partner: KreditPartner = {
+        id: uid("kp"),
+        name,
+        role: input.role,
+        category: input.category,
+        metals: input.metals,
+        city: input.city.trim() || "—",
+        status: "active",
+        capacityEur: capacity,
+        fundedEur: 0,
+        acceptedVolumeEur: 0,
+        createdAt: new Date().toISOString(),
+      };
+      writeState({
+        ...s,
+        kreditPartners: [partner, ...(s.kreditPartners ?? [])],
+      });
+      return null;
+    },
+    [],
+  );
+
+  const setKreditPartnerRole = useCallback(
+    (partnerId: string, role: KreditPartnerRole) => {
+      const s = readState();
+      const partner = (s.kreditPartners ?? []).find((p) => p.id === partnerId);
+      if (!partner) return "Partner not found";
+      writeState({
+        ...s,
+        kreditPartners: s.kreditPartners.map((p) =>
+          p.id === partnerId ? { ...p, role } : p,
+        ),
+      });
+      return null;
+    },
+    [],
+  );
+
   const txnsForActive = useMemo(
     () => state.transactions.filter((t) => t.walletId === activeWallet.id),
     [state.transactions, activeWallet.id],
@@ -994,6 +1583,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
     reset,
     walletTotal: walletTotalEur,
     buy,
+    buyWholesaleGold,
     sell,
     sendExternal,
     receiveExternal,
@@ -1009,8 +1599,20 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
     requestKidsSpend,
     resolveKidsSpend,
     addKidsWallet,
+    subscribeKidsCoins,
+    setKidsCoinPlanStatus,
+    contributeKidsCoins,
+    collectKidsCoins,
+    openKredit,
+    repayKredit,
+    spendKreditAtPartner,
+    registerKreditPartner,
+    setKreditPartnerRole,
     txnsForActive,
     vouchers: state.vouchers,
+    kidsCoinPlans: state.kidsCoinPlans ?? [],
+    kredits: state.kredits ?? [],
+    kreditPartners: state.kreditPartners ?? [],
   };
 
   return (

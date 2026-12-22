@@ -23,7 +23,7 @@ export function LivePrices() {
           </p>
           <p className="hidden text-[11px] text-muted sm:block">
             {live
-              ? "Gold & silver: indicative London-linked spot — not custody"
+              ? "Gold & silver: London-linked spot — not custody"
               : "Illustrative pricing — not real-time market data"}
           </p>
         </div>

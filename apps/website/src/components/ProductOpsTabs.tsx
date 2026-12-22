@@ -157,7 +157,7 @@ export function ProductOpsTabs() {
       <div
         role="tablist"
         aria-label={ops.eyebrow}
-        className="flex flex-wrap gap-2 border-b border-white/10 pb-4"
+        className="flex gap-2 overflow-x-auto border-b border-white/10 pb-4 [-ms-overflow-style:auto] [scrollbar-width:thin] [scrollbar-color:rgba(212,175,55,0.65)_transparent] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gold/60"
       >
         {ops.items.map((item) => {
           const on = item.id === active;

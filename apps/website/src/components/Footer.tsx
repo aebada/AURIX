@@ -12,7 +12,7 @@ export function Footer() {
   return (
     <footer className="border-t border-white/10 bg-navy text-white/70">
       <div className="mx-auto w-full max-w-6xl px-6 py-16">
-        <div className="grid gap-12 lg:grid-cols-[1.3fr_1fr_1fr_1fr]">
+        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,minmax(0,1fr))]">
           <div>
             <Link href="/" className="inline-block transition-opacity hover:opacity-80">
               <BrandLogo
