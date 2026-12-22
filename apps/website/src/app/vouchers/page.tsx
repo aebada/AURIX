@@ -38,7 +38,7 @@ export default function RevolutionVoucherPage() {
             </p>
             <div className="mt-10 flex flex-wrap gap-3">
               <Link
-                href="/app/vouchers/"
+                href="/marketplace/"
                 className="rounded-full bg-gradient-gold px-8 py-3.5 text-sm font-bold text-navy shadow-lg shadow-gold/25 transition hover:-translate-y-0.5"
               >
                 Buy or gift a voucher
@@ -152,7 +152,7 @@ export default function RevolutionVoucherPage() {
             </ol>
             <div className="mt-10">
               <Link
-                href="/app/vouchers/?audience=individual&gift=1"
+                href="/marketplace/"
                 className="inline-flex rounded-full bg-navy px-7 py-3 text-sm font-bold text-white transition hover:opacity-90"
               >
                 Buy a gift voucher

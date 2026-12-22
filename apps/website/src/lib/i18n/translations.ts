@@ -36,6 +36,7 @@ export interface Dictionary {
     payroll: string;
     banks: string;
     vouchers: string;
+    marketplace: string;
     kidsInvest: string;
     invest: string;
   };
@@ -218,6 +219,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
       payroll: "Payroll benefit",
       banks: "Banks",
       vouchers: "Vouchers",
+      marketplace: "Marketplace",
       kidsInvest: "Kids invest",
       invest: "Invest",
     },
@@ -608,6 +610,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
       payroll: "Lohn-Benefit",
       banks: "Banken",
       vouchers: "Vouchers",
+      marketplace: "Marktplatz",
       kidsInvest: "Kids invest",
       invest: "Investieren",
     },
@@ -998,6 +1001,7 @@ export const dictionaries: Record<Locale, Dictionary> = {
       payroll: "ميزة الرواتب",
       banks: "البنوك",
       vouchers: "قسائم Revolution",
+      marketplace: "السوق",
       kidsInvest: "استثمار الأطفال",
       invest: "استثمر",
     },

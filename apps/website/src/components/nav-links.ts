@@ -7,6 +7,7 @@ export type NavLinkKey =
   | "send"
   | "markets"
   | "vouchers"
+  | "marketplace"
   | "kidsInvest"
   | "invest"
   | "partners"
@@ -39,6 +40,7 @@ export const navLinks: NavLink[] = [
   { href: "/markets", key: "markets" },
   { href: "/invest/", key: "invest" },
   { href: "/vouchers/", key: "vouchers" },
+  { href: "/marketplace/", key: "marketplace" },
   { href: "/kids-invest/", key: "kidsInvest" },
   { href: "/partners", key: "partners" },
   { href: "/business", key: "business" },
@@ -60,6 +62,7 @@ export const navSections: {
       { href: "/", key: "home" },
       { href: "/send/", key: "send" },
       { href: "/vouchers/", key: "vouchers" },
+      { href: "/marketplace/", key: "marketplace" },
       { href: "/partners", key: "partners" },
       { href: "/business", key: "business" },
       { href: "/demo", key: "demo" },
@@ -100,6 +103,7 @@ export const footerLinks = {
     { href: "/app", key: "webApp" as const },
     { href: "/send/", key: "send" as const },
     { href: "/vouchers/", key: "vouchers" as const },
+    { href: "/marketplace/", key: "marketplace" as const },
     { href: "/partners", key: "partners" as const },
     { href: "/partner-with-us/", key: "partnerWithUs" as const },
     { href: "/for-business/payroll/", key: "payroll" as const },
