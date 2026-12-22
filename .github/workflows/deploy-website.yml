@@ -68,6 +68,8 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: apps/website/out/
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
+          security: loose
+          timeout: 120000
           state-name: .ftp-deploy-sync-state-website.json
           # Keep php-auth paths out of publish/delete — docroot is shared with php-auth
           exclude: |
@@ -117,6 +119,8 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: php-auth/
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
+          security: loose
+          timeout: 120000
           state-name: .ftp-deploy-sync-state-php-auth.json
           exclude: |
             **/.git*

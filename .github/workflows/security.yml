@@ -31,14 +31,14 @@ jobs:
       image: semgrep/semgrep
     steps:
       - uses: actions/checkout@v4
-      - run: semgrep ci --config p/owasp-top-ten --config p/typescript --config p/python --config p/php --severity ERROR
+      - run: semgrep scan --error --config p/owasp-top-ten --config p/typescript --config p/python --config p/php --severity ERROR
 
   trivy:
     name: SCA & Misconfig (Trivy)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
