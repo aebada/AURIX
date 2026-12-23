@@ -1,0 +1,18 @@
+{
+  "campaign": "bank-partnership",
+  "updated": "2026-12-23T09:32:46Z",
+  "sender": "contact@aurixapp.de",
+  "contacts": [],
+  "counts": {
+    "queued": 0,
+    "eligible": 0,
+    "sent": 0,
+    "failed": 0,
+    "skipped": 0,
+    "opted_out": 0,
+    "replied": 0
+  },
+  "priority_marker": "Revolut Business Platform",
+  "priority_marker_present": false,
+  "note": "No bank/neobank partnership queue is stored in this repo. docs/bank-collaboration-outreach-draft.md remains research only and was not promoted into this queue. Statuses were not changed because there are no queued contacts. 2026-12-23 send was blocked: SMTP credentials missing and no daily send script."
+}
