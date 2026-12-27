@@ -37,6 +37,7 @@ export interface Dictionary {
     banks: string;
     vouchers: string;
     marketplace: string;
+    sparen: string;
     kidsInvest: string;
     invest: string;
   };
@@ -220,7 +221,8 @@ export const dictionaries: Record<Locale, Dictionary> = {
       banks: "Banks",
       vouchers: "Vouchers",
       marketplace: "Marketplace",
-      kidsInvest: "Kids invest",
+      sparen: "Save",
+      kidsInvest: "Children save",
       invest: "Invest",
     },
     header: {
@@ -310,11 +312,11 @@ export const dictionaries: Record<Locale, Dictionary> = {
           {
             id: "payroll",
             title: "Payroll benefit",
-            body: "Employers grant owned gold as a tax-aware Sachbezug — additional to salary, never a substitute.",
+            body: "Employers in Germany can grant a restricted monthly in-kind voucher on top of salary. Eligible benefits share one €50 monthly Freigrenze.",
             points: [
-              "Monthly ~€50 or annual ~€10,000 framing",
-              "Additionality attestation required",
-              "Register your company for KYB review",
+              "Monthly €50 limit across qualifying benefits together",
+              "Employer pays the voucher issuer; AURIX takes no funds",
+              "Interest by email until persistent delivery is approved",
             ],
             href: "/for-business/payroll/",
             cta: "Register your company",
@@ -611,7 +613,8 @@ export const dictionaries: Record<Locale, Dictionary> = {
       banks: "Banken",
       vouchers: "Vouchers",
       marketplace: "Marktplatz",
-      kidsInvest: "Kids invest",
+      sparen: "Sparen",
+      kidsInvest: "Kindersparen",
       invest: "Investieren",
     },
     header: {
@@ -701,11 +704,11 @@ export const dictionaries: Record<Locale, Dictionary> = {
           {
             id: "payroll",
             title: "Lohn-Benefit",
-            body: "Arbeitgeber gewähren eigenes Gold als steuerbewussten Sachbezug — zusätzlich zum Gehalt, nie als Ersatz.",
+            body: "Arbeitgeber in Deutschland können zusätzlich zum Gehalt einen zweckgebundenen Monatsgutschein gewähren. Berechtigte Sachbezüge teilen sich eine Freigrenze von 50 € im Monat.",
             points: [
-              "Monatlich ~€50 oder jährlich ~€10.000",
-              "Zusätzlichkeits-Bestätigung erforderlich",
-              "Unternehmen zur KYB-Prüfung registrieren",
+              "50 € Monatsgrenze für berechtigte Sachbezüge zusammen",
+              "Arbeitgeber zahlt den Aussteller; AURIX nimmt kein Geld",
+              "Interesse per E-Mail, bis dauerhafte Zustellung freigegeben ist",
             ],
             href: "/for-business/payroll/",
             cta: "Unternehmen registrieren",
@@ -1002,7 +1005,8 @@ export const dictionaries: Record<Locale, Dictionary> = {
       banks: "البنوك",
       vouchers: "قسائم Revolution",
       marketplace: "السوق",
-      kidsInvest: "استثمار الأطفال",
+      sparen: "ادخار",
+      kidsInvest: "ادخار الأطفال",
       invest: "استثمر",
     },
     header: {
@@ -1091,11 +1095,11 @@ export const dictionaries: Record<Locale, Dictionary> = {
           {
             id: "payroll",
             title: "ميزة الرواتب",
-            body: "أصحاب العمل يمنحون ذهبًا مملوكًا كمنفعة عينية واعية ضريبيًا — إضافة للراتب وليس بديلاً.",
+            body: "يمكن لأصحاب العمل في ألمانيا منح قسيمة عينية شهرية مقيّدة فوق الراتب. المنافع المؤهلة تشترك في حد 50 يورو شهرياً.",
             points: [
-              "شهري ~€50 أو سنوي ~€10,000",
-              "إقرار بالإضافة مطلوب",
-              "سجّل شركتك لمراجعة KYB",
+              "حد 50 يورو شهرياً للمنافع المؤهلة معاً",
+              "صاحب العمل يدفع للمُصدر؛ AURIX لا يستلم أموالاً",
+              "الاهتمام عبر البريد حتى اعتماد تسليم دائم",
             ],
             href: "/for-business/payroll/",
             cta: "سجّل شركتك",

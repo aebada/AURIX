@@ -142,7 +142,7 @@ export function certificationCopy(
       },
       payroll: {
         title: "Payroll benefit coming soon",
-        body: "AURIX for Payroll is not live in this country yet. Join the waitlist — we do not grant live gold benefits until certification.",
+        body: "The monthly employer voucher pilot is not live yet. AURIX does not grant gold or take employee payments.",
       },
       maintenance: {
         title: "Maintenance",
@@ -160,7 +160,7 @@ export function certificationCopy(
       },
       payroll: {
         title: "Lohn-Benefit demnächst",
-        body: "AURIX for Payroll ist in diesem Land noch nicht live. Warteliste — keine echten Gold-Grants vor Zertifizierung.",
+        body: "Der monatliche Arbeitgeber-Gutscheinpilot ist noch nicht live. AURIX gewährt kein Gold und nimmt keine Mitarbeiterzahlung an.",
       },
       maintenance: {
         title: "Wartung",
@@ -178,7 +178,7 @@ export function certificationCopy(
       },
       payroll: {
         title: "ميزة الرواتب قريبًا",
-        body: "AURIX للرواتب غير متاحة في هذا البلد بعد. انضم لقائمة الانتظار.",
+        body: "تجربة قسيمة صاحب العمل الشهرية غير مفعّلة بعد. AURIX لا يمنح ذهباً ولا يستلم دفع الموظف.",
       },
       maintenance: {
         title: "صيانة",

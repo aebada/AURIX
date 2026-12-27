@@ -21,10 +21,11 @@ const FEATURED_HINTS: Partial<Record<NavLinkKey, string>> = {
   home: "Back to the AURIX homepage",
   markets: "Live gold & silver quotes",
   vouchers: "Gift or spend across partners",
-  kidsInvest: "Monthly gold coins · collect later",
+  sparen: "Retirement, children, employee benefit",
+  kidsInvest: "Adult saves monthly for a child",
   invest: "Stocks, ETFs, metal · recorded Phase 5",
   send: "Move value in measured steps",
-  business: "Payroll & workplace gold",
+  business: "Monthly employee Sachbezug",
 };
 
 const SECTION_LABEL_KEY = {
@@ -212,6 +213,7 @@ export function Header() {
                         const hint = FEATURED_HINTS[link.key];
                         const featured =
                           link.key === "vouchers" ||
+                          link.key === "sparen" ||
                           link.key === "kidsInvest" ||
                           link.key === "invest" ||
                           link.key === "home" ||
