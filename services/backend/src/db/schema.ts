@@ -128,3 +128,12 @@ export const adminAuditLogsTable = pgTable("admin_audit_logs", {
   newValue: text("new_value"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Phase 2: Persistent KYC webhook replay guard
+export const kycEventsTable = pgTable("kyc_events", {
+  digest: text("digest").primaryKey(),
+  applicantId: text("applicant_id").notNull(),
+  externalUserId: text("external_user_id").notNull(),
+  reviewAnswer: text("review_answer").notNull(),
+  processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
+});

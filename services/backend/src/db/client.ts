@@ -128,6 +128,14 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
   new_value TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS kyc_events (
+  digest TEXT PRIMARY KEY,
+  applicant_id TEXT NOT NULL,
+  external_user_id TEXT NOT NULL,
+  review_answer TEXT NOT NULL,
+  processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 `;
 
 let pgliteInstance: PGlite | null = null;
@@ -195,6 +203,7 @@ export async function resetDatabaseTables() {
       DELETE FROM price_quotes;
       DELETE FROM psp_events;
       DELETE FROM admin_audit_logs;
+      DELETE FROM kyc_events;
     `);
   } else if (pgPoolInstance) {
     await pgPoolInstance.query(`
@@ -208,6 +217,7 @@ export async function resetDatabaseTables() {
       DELETE FROM price_quotes;
       DELETE FROM psp_events;
       DELETE FROM admin_audit_logs;
+      DELETE FROM kyc_events;
     `);
   }
 }

@@ -33,7 +33,12 @@ export interface PayoutIntentResponse {
 
 export interface PspWebhookEvent {
   id: string;
-  type: "payment_intent.succeeded" | "payment_intent.payment_failed" | "payout.paid";
+  type:
+    | "payment_intent.succeeded"
+    | "payment_intent.payment_failed"
+    | "payout.paid"
+    | "charge.refunded"
+    | "charge.dispute.created";
   data: {
     object: {
       id: string;
@@ -73,10 +78,57 @@ export class PspAdapter {
   }
 
   /**
-   * Creates a deposit payment intent with Stripe or Tap Payments
+   * Creates a deposit payment intent with Stripe (live REST when PSP_MODE=live) or sandbox stub.
    */
   async createDepositIntent(input: DepositIntentInput): Promise<DepositIntentResponse> {
     const provider = input.provider || "stripe";
+    const isLive = (process.env.PSP_MODE || "sandbox").toLowerCase() === "live";
+
+    if (isLive && provider === "stripe") {
+      const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+      if (!secretKey) {
+        throw new Error("STRIPE_NOT_CONFIGURED: STRIPE_SECRET_KEY is required when PSP_MODE=live");
+      }
+      const params = new URLSearchParams({
+        amount: String(input.amountCents),
+        currency: input.currency.toLowerCase(),
+        "metadata[aurixUserId]": input.userId,
+        "automatic_payment_methods[enabled]": "true",
+      });
+      const res = await fetch("https://api.stripe.com/v1/payment_intents", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: params.toString(),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        throw new Error(`stripe_payment_intent_http_${res.status}`);
+      }
+      const data = (await res.json()) as {
+        id: string;
+        client_secret: string;
+        amount: number;
+        currency: string;
+        status: string;
+      };
+      return {
+        intentId: data.id,
+        clientSecret: data.client_secret,
+        provider: "stripe",
+        amountCents: data.amount,
+        currency: data.currency.toUpperCase(),
+        status:
+          data.status === "succeeded"
+            ? "succeeded"
+            : data.status === "processing"
+              ? "processing"
+              : "requires_payment_method",
+      };
+    }
+
     const intentId = `pi_${crypto.randomBytes(12).toString("hex")}`;
     const clientSecret = `${intentId}_secret_${crypto.randomBytes(8).toString("hex")}`;
 
@@ -91,9 +143,44 @@ export class PspAdapter {
   }
 
   /**
-   * Dispatches a SEPA/local bank payout via licensed partner Rails
+   * Dispatches a SEPA/local bank payout via licensed partner Rails (live Stripe when PSP_MODE=live)
    */
   async createPayout(input: PayoutIntentInput): Promise<PayoutIntentResponse> {
+    const isLive = (process.env.PSP_MODE || "sandbox").toLowerCase() === "live";
+
+    if (isLive) {
+      const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+      if (!secretKey) {
+        throw new Error("STRIPE_NOT_CONFIGURED: STRIPE_SECRET_KEY is required when PSP_MODE=live");
+      }
+      const params = new URLSearchParams({
+        amount: String(input.amountCents),
+        currency: input.currency.toLowerCase(),
+        "metadata[aurixUserId]": input.userId,
+        "metadata[destinationIban]": input.destinationIban,
+      });
+      const res = await fetch("https://api.stripe.com/v1/payouts", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: params.toString(),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        throw new Error(`stripe_payout_http_${res.status}`);
+      }
+      const data = (await res.json()) as { id: string; status: string };
+      return {
+        payoutId: data.id,
+        amountCents: input.amountCents,
+        currency: input.currency.toUpperCase(),
+        destinationIban: input.destinationIban,
+        status: data.status === "paid" ? "settled" : "pending",
+      };
+    }
+
     const payoutId = `po_${crypto.randomBytes(12).toString("hex")}`;
     return {
       payoutId,

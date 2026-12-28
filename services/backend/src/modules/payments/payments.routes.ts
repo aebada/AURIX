@@ -11,7 +11,7 @@ import {
 } from "../market-data/quote-service.js";
 import { pspAdapter, type PspWebhookEvent } from "../../adapters/psp.adapter.js";
 import { getDbClient } from "../../db/client.js";
-import { metalOrdersTable, pspEventsTable } from "../../db/schema.js";
+import { adminAuditLogsTable, metalOrdersTable, pspEventsTable } from "../../db/schema.js";
 import {
   fiatToCents,
   gramsToBpc,
@@ -191,7 +191,9 @@ paymentsRouter.post("/payout", requireAuth, requireKycVerified, async (req, res,
 paymentsRouter.post("/webhook", async (req, res, next) => {
   try {
     const signature = (req.headers["stripe-signature"] || req.headers["x-psp-signature"]) as string;
-    const rawBody = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
+    const rawBody =
+      (req as typeof req & { rawBody?: string }).rawBody ??
+      (typeof req.body === "string" ? req.body : JSON.stringify(req.body));
 
     if (!pspAdapter.verifyWebhookSignature(rawBody, signature)) {
       throw new ApiError(401, "Invalid PSP webhook signature");
@@ -280,6 +282,68 @@ paymentsRouter.post("/webhook", async (req, res, next) => {
       }
 
       return res.status(200).json({ ok: true, credited: fiatAmount, userId });
+    }
+
+    if (event.type === "charge.refunded" || event.type === "charge.dispute.created") {
+      const charge = event.data.object;
+      const userId = charge.metadata?.aurixUserId || charge.metadata?.userId || null;
+      const fiatAmount = Number((charge.amount / 100).toFixed(2));
+      const amountCents = BigInt(Math.round(charge.amount));
+
+      if (event.id) {
+        await dbClient.insert(pspEventsTable).values({
+          eventId: event.id,
+          provider: "stripe",
+          eventType: event.type,
+          userId,
+          amountCents,
+          currency: (charge.currency || "EUR").toUpperCase(),
+          status: event.type === "charge.dispute.created" ? "disputed" : "refunded",
+        });
+      }
+
+      let reversed = false;
+      if (event.type === "charge.refunded" && userId) {
+        const currentFiat = getBalance(userId, "FIAT").balance;
+        if (currentFiat >= fiatAmount) {
+          const userAcc = await syncUserAccountBalance(userId, "FIAT", fiatToCents(currentFiat));
+          const omnibusAcc = await getOrCreateSystemAccount("system_omnibus", "FIAT");
+          await recordDoubleEntryJournal({
+            idempotencyKey: event.id ? `psp_rev_${event.id}` : undefined,
+            txnType: "reversal",
+            asset: "FIAT",
+            partnerReference: charge.id,
+            entries: [
+              { accountId: userAcc.id, direction: "DEBIT", amountAtomic: amountCents },
+              { accountId: omnibusAcc.id, direction: "CREDIT", amountAtomic: amountCents },
+            ],
+          });
+          adjustBalance(userId, "FIAT", -fiatAmount);
+          reversed = true;
+        }
+      }
+
+      await dbClient.insert(adminAuditLogsTable).values({
+        id: nextId("aud"),
+        actorId: "system_psp_webhook",
+        action: event.type === "charge.dispute.created" ? "psp_dispute_opened" : "psp_charge_refunded",
+        targetType: "user",
+        targetId: userId ?? charge.id,
+        previousValue: null,
+        newValue: JSON.stringify({
+          eventId: event.id,
+          chargeId: charge.id,
+          amountEur: fiatAmount,
+          reversed,
+        }),
+      });
+
+      return res.status(200).json({
+        ok: true,
+        handled: event.type,
+        reversed,
+        complianceLogged: true,
+      });
     }
 
     res.status(200).json({ ok: true, ignored: event.type });
