@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   assertPracticeMintGated,
@@ -7,11 +8,14 @@ import {
   updateMetalOrder,
   type MetalOrderStatus,
 } from "../../data/mock-db.js";
+import { getDbClient } from "../../db/client.js";
+import { metalOrdersTable } from "../../db/schema.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { getCustodyProvider } from "../../providers/custody/index.js";
 import { getPriceProvider } from "../../providers/price/index.js";
+import { executeAllocationSaga } from "./allocation-saga.js";
 
 export const metalOrdersRouter = Router();
 export const ordersRouter = Router();
@@ -102,6 +106,22 @@ ordersRouter.post("/", requireAuth, async (req, res, next) => {
       quoteId: `quote_${source}_${quote.kind}`,
     });
 
+    const dbClient = await getDbClient();
+    await dbClient.insert(metalOrdersTable).values({
+      id: order.id,
+      userId: order.userId,
+      metal: order.metal,
+      grams: String(order.grams),
+      fiatAmount: String(order.fiatAmount),
+      fiatCurrency: order.fiatCurrency,
+      status: order.status,
+      quoteId: order.quoteId ?? null,
+      custodyAllocationId: order.custodyAllocationId ?? null,
+      liveMint: String(order.liveMint),
+      practice: "true",
+      note: order.note ?? null,
+    });
+
     res.status(201).json({
       ...orderPayload(),
       order,
@@ -119,16 +139,22 @@ function requireOwnOrder(userId: string, orderId: string) {
   return order;
 }
 
-ordersRouter.post("/:id/pay", requireAuth, (req, res, next) => {
+ordersRouter.post("/:id/pay", requireAuth, async (req, res, next) => {
   try {
     const order = requireOwnOrder(req.auth!.sub, req.params.id);
     if (order.status !== "quoted") {
       throw new ApiError(409, `Cannot pay from status ${order.status}`);
     }
+    const paidNote = "Practice paid mark — not a licensed PSP capture. Fiat on-ramp stays separate.";
     const nextOrder = updateMetalOrder(order.id, {
       status: "paid",
-      note: "Practice paid mark — not a licensed PSP capture. Fiat on-ramp stays separate.",
+      note: paidNote,
     });
+    const dbClient = await getDbClient();
+    await dbClient
+      .update(metalOrdersTable)
+      .set({ status: "paid", note: paidNote, updatedAt: new Date() })
+      .where(eq(metalOrdersTable.id, order.id));
     res.json({ ...orderPayload(), order: nextOrder });
   } catch (err) {
     next(err);
@@ -138,18 +164,8 @@ ordersRouter.post("/:id/pay", requireAuth, (req, res, next) => {
 ordersRouter.post("/:id/allocate", requireAuth, async (req, res, next) => {
   try {
     const order = requireOwnOrder(req.auth!.sub, req.params.id);
-    if (order.status !== "paid") {
-      throw new ApiError(409, `Cannot allocate from status ${order.status}`);
-    }
-    const custody = getCustodyProvider();
-    const pending = await custody.allocate(order.grams, order.metal);
-    const confirmed = await custody.confirmAllocation(pending.id);
-    const nextOrder = updateMetalOrder(order.id, {
-      status: "allocated",
-      custodyAllocationId: confirmed.id,
-      note: "Practice allocation via mock CustodyProvider — not a London vault or allocated-platform fill.",
-    });
-    res.json({ ...orderPayload(), order: nextOrder, allocation: confirmed });
+    const { order: nextOrder, allocation } = await executeAllocationSaga(order);
+    res.json({ ...orderPayload(), order: nextOrder, allocation });
   } catch (err) {
     next(err);
   }
@@ -169,7 +185,7 @@ ordersRouter.post("/:id/mint", requireAuth, (req, res, next) => {
   }
 });
 
-ordersRouter.post("/:id/cancel", requireAuth, (req, res, next) => {
+ordersRouter.post("/:id/cancel", requireAuth, async (req, res, next) => {
   try {
     const order = requireOwnOrder(req.auth!.sub, req.params.id);
     const cancellable: MetalOrderStatus[] = ["quoted", "paid"];
@@ -177,6 +193,11 @@ ordersRouter.post("/:id/cancel", requireAuth, (req, res, next) => {
       throw new ApiError(409, `Cannot cancel from status ${order.status}`);
     }
     const nextOrder = updateMetalOrder(order.id, { status: "cancelled" });
+    const dbClient = await getDbClient();
+    await dbClient
+      .update(metalOrdersTable)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(eq(metalOrdersTable.id, order.id));
     res.json({ ...orderPayload(), order: nextOrder });
   } catch (err) {
     next(err);

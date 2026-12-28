@@ -1,7 +1,12 @@
 import { Router } from "express";
 import { porService } from "./por-service.js";
+import {
+  getLatestReconciliationReport,
+  runThreeWayReconciliation,
+} from "./reconciliation-service.js";
 import { vaultAdapter } from "../../adapters/vault.adapter.js";
 import { requireAuth } from "../../middleware/require-auth.js";
+import { requireRole } from "../../middleware/require-role.js";
 import { ApiError } from "../../middleware/error-handler.js";
 
 export const reserveRouter = Router();
@@ -48,4 +53,23 @@ reserveRouter.get("/verify-balance", requireAuth, (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// Admin: Execute 3-way reconciliation (PSP <-> PostgreSQL Double-Entry Ledger <-> Custody)
+reserveRouter.post("/reconcile", requireAuth, requireRole("admin"), async (req, res, next) => {
+  try {
+    const autoHaltOnDrift = req.body?.autoHaltOnDrift !== false;
+    const report = await runThreeWayReconciliation({
+      actorId: req.auth!.sub,
+      autoHaltOnDrift,
+    });
+    res.status(report.healthy ? 200 : 409).json({ report });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Admin: Inspect latest 3-way reconciliation snapshot
+reserveRouter.get("/reconciliation/latest", requireAuth, requireRole("admin"), (_req, res) => {
+  res.json({ report: getLatestReconciliationReport() });
 });

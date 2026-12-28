@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { ApiError } from "../../middleware/error-handler.js";
 import {
   getPriceProvider,
   type PreciousMetal,
   type QuoteCurrency,
 } from "../../providers/price/index.js";
+import { getDbClient } from "../../db/client.js";
+import { priceQuotesTable } from "../../db/schema.js";
 
 export interface PriceQuote {
   quoteId: string;
@@ -32,8 +35,6 @@ export interface LiveSpotQuote {
 const SPREAD_PCT = 0.005;
 const QUOTE_TTL_MS = 30_000;
 const MAX_QUOTE_AGE_MS = 60_000;
-
-const quoteStore = new Map<string, PriceQuote>();
 
 function toPreciousMetal(asset: "GOLD" | "SILVER"): PreciousMetal {
   return asset === "GOLD" ? "gold" : "silver";
@@ -88,6 +89,8 @@ export async function createPriceQuote(input: {
   const currency = input.currency ?? "EUR";
   const live = await getLiveSpotPricePerGram(input.asset, currency);
   const now = Date.now();
+  const createdAt = new Date(now);
+  const expiresAt = new Date(now + QUOTE_TTL_MS);
 
   const quote: PriceQuote = {
     quoteId: `q_${randomUUID().replace(/-/g, "").slice(0, 16)}`,
@@ -99,36 +102,76 @@ export async function createPriceQuote(input: {
     spreadPct: SPREAD_PCT,
     source: live.source,
     kind: live.kind,
-    createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + QUOTE_TTL_MS).toISOString(),
+    createdAt: createdAt.toISOString(),
+    expiresAt: expiresAt.toISOString(),
   };
 
-  quoteStore.set(quote.quoteId, quote);
+  const db = await getDbClient();
+  await db.insert(priceQuotesTable).values({
+    quoteId: quote.quoteId,
+    asset: quote.asset,
+    side: quote.side,
+    currency: quote.currency,
+    pricePerGram: String(quote.pricePerGram),
+    spreadPct: String(quote.spreadPct),
+    source: quote.source,
+    kind: quote.kind,
+    createdAt,
+    expiresAt,
+  });
+
   return quote;
 }
 
-export function consumePriceQuote(
+export async function consumePriceQuote(
   quoteId: string,
   expectedCurrency?: QuoteCurrency,
-): PriceQuote {
-  const quote = quoteStore.get(quoteId);
-  if (!quote) {
+): Promise<PriceQuote> {
+  const db = await getDbClient();
+  const rows = await db
+    .select()
+    .from(priceQuotesTable)
+    .where(eq(priceQuotesTable.quoteId, quoteId));
+
+  const row = rows?.[0];
+  if (!row || row.consumedAt) {
     throw new ApiError(400, "Price quote not found or expired");
   }
 
-  const now = Date.now();
-  if (now > new Date(quote.expiresAt).getTime()) {
-    quoteStore.delete(quoteId);
+  const now = new Date();
+  if (now.getTime() > new Date(row.expiresAt).getTime()) {
+    await db
+      .update(priceQuotesTable)
+      .set({ consumedAt: now })
+      .where(eq(priceQuotesTable.quoteId, quoteId));
     throw new ApiError(400, "Price quote has expired. Please request a new quote.");
   }
 
-  if (expectedCurrency && quote.currency !== expectedCurrency) {
+  const currency = (row.currency === "USD" ? "USD" : "EUR") as QuoteCurrency;
+  if (expectedCurrency && currency !== expectedCurrency) {
     throw new ApiError(
       400,
-      `Price quote currency mismatch (quote is ${quote.currency}, order is ${expectedCurrency})`,
+      `Price quote currency mismatch (quote is ${currency}, order is ${expectedCurrency})`,
     );
   }
 
-  quoteStore.delete(quoteId);
-  return quote;
+  await db
+    .update(priceQuotesTable)
+    .set({ consumedAt: now })
+    .where(eq(priceQuotesTable.quoteId, quoteId));
+
+  const pricePerGram = Number(row.pricePerGram);
+  return {
+    quoteId: row.quoteId,
+    asset: row.asset as "GOLD" | "SILVER",
+    side: row.side as "buy" | "sell",
+    currency,
+    pricePerGram,
+    pricePerUnitUsd: pricePerGram,
+    spreadPct: Number(row.spreadPct),
+    source: row.source,
+    kind: row.kind as "practice_indicative" | "indicative_spot",
+    createdAt: new Date(row.createdAt).toISOString(),
+    expiresAt: new Date(row.expiresAt).toISOString(),
+  };
 }
