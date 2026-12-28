@@ -15,6 +15,7 @@ import { requireRole } from "../../middleware/require-role.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { getCustodyProvider } from "../../providers/custody/index.js";
 import { getPriceProvider } from "../../providers/price/index.js";
+import { executeAllocationSaga } from "./allocation-saga.js";
 
 export const metalOrdersRouter = Router();
 export const ordersRouter = Router();
@@ -163,29 +164,8 @@ ordersRouter.post("/:id/pay", requireAuth, async (req, res, next) => {
 ordersRouter.post("/:id/allocate", requireAuth, async (req, res, next) => {
   try {
     const order = requireOwnOrder(req.auth!.sub, req.params.id);
-    if (order.status !== "paid") {
-      throw new ApiError(409, `Cannot allocate from status ${order.status}`);
-    }
-    const custody = getCustodyProvider();
-    const pending = await custody.allocate(order.grams, order.metal);
-    const confirmed = await custody.confirmAllocation(pending.id);
-    const allocNote = "Practice allocation via mock CustodyProvider — not a London vault or allocated-platform fill.";
-    const nextOrder = updateMetalOrder(order.id, {
-      status: "allocated",
-      custodyAllocationId: confirmed.id,
-      note: allocNote,
-    });
-    const dbClient = await getDbClient();
-    await dbClient
-      .update(metalOrdersTable)
-      .set({
-        status: "allocated",
-        custodyAllocationId: confirmed.id,
-        note: allocNote,
-        updatedAt: new Date(),
-      })
-      .where(eq(metalOrdersTable.id, order.id));
-    res.json({ ...orderPayload(), order: nextOrder, allocation: confirmed });
+    const { order: nextOrder, allocation } = await executeAllocationSaga(order);
+    res.json({ ...orderPayload(), order: nextOrder, allocation });
   } catch (err) {
     next(err);
   }

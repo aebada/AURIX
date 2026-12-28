@@ -49,3 +49,22 @@ export function getCustodyProvider(): CustodyProvider {
   }
   return mockCustodyProvider;
 }
+
+const PRACTICE_CUSTODY_IDS = new Set([
+  "mock",
+  "unsigned_allocated_platform_stub",
+  "bullionvault_stub",
+  "goldmoney_stub",
+]);
+
+/**
+ * Safety invariant: RESERVE_LIVE=true must NEVER execute allocations against
+ * mock or unsigned stub custody providers.
+ */
+export function assertLiveCustodyReady(reserveLive: boolean, provider: CustodyProvider): void {
+  if (reserveLive && PRACTICE_CUSTODY_IDS.has(provider.id)) {
+    throw new Error(
+      `LIVE_CUSTODY_REQUIRED: RESERVE_LIVE=true cannot allocate with practice/stub custody provider (${provider.id})`,
+    );
+  }
+}
