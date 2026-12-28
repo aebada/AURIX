@@ -61,11 +61,12 @@ export default function TradePage() {
 
   const mockQuote = getPracticePriceProvider().getQuote(metal);
   const liveGram = metal === "gold" ? gold?.pricePerGram : silver?.pricePerGram;
-  const price = liveGram ?? mockQuote.pricePerGram;
-  const quote = liveGram
+  const hasLivePrice = Boolean(live && liveGram && liveGram > 0);
+  const price = hasLivePrice ? liveGram! : 0;
+  const quote = hasLivePrice
     ? {
         ...mockQuote,
-        pricePerGram: liveGram,
+        pricePerGram: price,
         kind: "indicative_spot" as const,
         source: gold?.source ?? "gold-api.com",
       }
@@ -73,10 +74,11 @@ export default function TradePage() {
   const n = Number(amount) || 0;
   const fee =
     side === "buy"
-      ? n * PRACTICE_PRICES.feeRate
-      : n * price * PRACTICE_PRICES.feeRate;
-  const gramsEst = side === "buy" && price > 0 ? (n * (1 - PRACTICE_PRICES.feeRate)) / price : n;
-  const total = side === "buy" ? n + fee : n * price - fee;
+      ? Number((n * PRACTICE_PRICES.feeRate).toFixed(2))
+      : Number((n * price * PRACTICE_PRICES.feeRate).toFixed(2));
+  const netForMetal = side === "buy" ? Math.max(0, Number((n - fee).toFixed(2))) : 0;
+  const gramsEst = side === "buy" && price > 0 ? netForMetal / price : n;
+  const total = side === "buy" ? n : Math.max(0, Number((n * price - fee).toFixed(2)));
   const canPay = Boolean(checkout?.stripe || checkout?.paypal);
   const signedIn = Boolean(token && user?.email);
 
@@ -124,13 +126,17 @@ export default function TradePage() {
   function submitLocal() {
     setMsg(null);
     setErr(null);
-    const error = side === "buy" ? buy(metal, n) : sell(metal, n);
+    if (!hasLivePrice) {
+      setErr("Waiting for live London-linked spot quote — execution disabled until live price loads.");
+      return;
+    }
+    const error = side === "buy" ? buy(metal, n, price) : sell(metal, n, price);
     if (error) setErr(error);
     else {
       setMsg(
         side === "buy"
-          ? `Bought ${metal} with ${formatEur(n)} (local practice pocket)`
-          : `Sold ${formatGrams(n)} ${metal} (local practice pocket)`,
+          ? `Bought ${formatGrams(gramsEst)} ${metal} for ${formatEur(n)} at ${formatEur(price)}/g (local practice pocket)`
+          : `Sold ${formatGrams(n)} ${metal} at ${formatEur(price)}/g (local practice pocket)`,
       );
       setAmount("");
     }
@@ -259,14 +265,16 @@ export default function TradePage() {
           <dl className="mt-4 space-y-2 text-sm">
             <div className="flex justify-between">
               <dt className="text-muted">
-                {live ? "London-linked spot" : "Practice quote"}
+                {hasLivePrice ? "London-linked spot" : "Live spot (loading…)"}
               </dt>
-              <dd className="font-semibold">{formatEur(price)} / g</dd>
+              <dd className="font-semibold">
+                {hasLivePrice ? `${formatEur(price)} / g` : "—"}
+              </dd>
             </div>
             {side === "buy" ? (
               <div className="flex justify-between">
                 <dt className="text-muted">Est. grams (after 0.5% fee)</dt>
-                <dd>{formatGrams(gramsEst)}</dd>
+                <dd>{hasLivePrice ? formatGrams(gramsEst) : "—"}</dd>
               </div>
             ) : null}
             <div className="flex justify-between">
@@ -305,7 +313,10 @@ export default function TradePage() {
                 {practiceBusy ? "Practice path…" : "Server practice order"}
               </SecondaryButton>
             ) : null}
-            <SecondaryButton onClick={submitLocal} disabled={!practiceEnabled || n <= 0}>
+            <SecondaryButton
+              onClick={submitLocal}
+              disabled={!practiceEnabled || !hasLivePrice || n <= 0}
+            >
               Local practice fill
             </SecondaryButton>
             <SecondaryButton onClick={() => setAmount("")}>Clear</SecondaryButton>

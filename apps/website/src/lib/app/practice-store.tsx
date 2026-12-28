@@ -198,13 +198,20 @@ function getServerSnapshot(): PracticeState {
   return seedState();
 }
 
-function walletTotalEur(w: Wallet) {
+function walletTotalEur(
+  w: Wallet,
+  prices?: { goldEurPerGram?: number; silverEurPerGram?: number },
+) {
   const b = w.balances;
-  return (
-    b.fiatEur +
-    b.goldGrams * PRACTICE_PRICES.goldEurPerGram +
-    b.silverGrams * PRACTICE_PRICES.silverEurPerGram
-  );
+  const goldPx =
+    prices?.goldEurPerGram && prices.goldEurPerGram > 0
+      ? prices.goldEurPerGram
+      : PRACTICE_PRICES.goldEurPerGram;
+  const silverPx =
+    prices?.silverEurPerGram && prices.silverEurPerGram > 0
+      ? prices.silverEurPerGram
+      : PRACTICE_PRICES.silverEurPerGram;
+  return b.fiatEur + b.goldGrams * goldPx + b.silverGrams * silverPx;
 }
 
 function pushTxn(
@@ -265,9 +272,12 @@ interface PracticeApi {
   setPracticeEnabled: (v: boolean) => void;
   setActiveWallet: (id: string) => void;
   reset: () => void;
-  walletTotal: (w: Wallet) => number;
-  buy: (metal: Metal, fiatAmount: number) => string | null;
-  sell: (metal: Metal, grams: number) => string | null;
+  walletTotal: (
+    w: Wallet,
+    prices?: { goldEurPerGram?: number; silverEurPerGram?: number },
+  ) => number;
+  buy: (metal: Metal, fiatAmount: number, spotEurPerGram: number) => string | null;
+  sell: (metal: Metal, grams: number, spotEurPerGram: number) => string | null;
   sendExternal: (amountEur: number, toLabel: string) => string | null;
   receiveExternal: (amountEur: number, fromLabel: string) => string | null;
   transferBetweenWallets: (
@@ -294,9 +304,15 @@ interface PracticeApi {
    * Pay one employee: debit Business fiat for gross salary, credit employee
    * Personal wallet with fiat + gold + silver per the split percentages.
    */
-  payMetalSalary: (memberId: string, salaryEur?: number) => string | null;
+  payMetalSalary: (
+    memberId: string,
+    salaryEur?: number,
+    prices?: { goldEurPerGram?: number; silverEurPerGram?: number },
+  ) => string | null;
   /** Run metal salary for every team member that has a salary configured. */
-  runMetalPayrollBatch: () => string | null;
+  runMetalPayrollBatch: (
+    prices?: { goldEurPerGram?: number; silverEurPerGram?: number },
+  ) => string | null;
   requestKidsSpend: (amountEur: number, label: string) => string | null;
   resolveKidsSpend: (
     approvalId: string,
@@ -330,100 +346,106 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
     writeState(seedState());
   }, []);
 
-  const buy = useCallback((metal: Metal, fiatAmount: number) => {
-    const s = readState();
-    if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
-    if (fiatAmount <= 0) return "Enter an amount greater than zero";
-    const fee = fiatAmount * PRACTICE_PRICES.feeRate;
-    const total = fiatAmount + fee;
-    const w = s.wallets.find((x) => x.id === s.activeWalletId);
-    if (!w) return "No active wallet";
-    if (w.kind === "kids") {
-      const limit = w.monthlyLimitEur ?? 0;
-      const spent = w.spentThisMonthEur ?? 0;
-      if (spent + total > limit + 1e-9) {
-        return `Kids limit exceeded (limit ${fmtEur(limit)} / month)`;
+  const buy = useCallback(
+    (metal: Metal, fiatAmount: number, spotEurPerGram: number) => {
+      const s = readState();
+      if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+      if (fiatAmount <= 0) return "Enter an amount greater than zero";
+      if (!Number.isFinite(spotEurPerGram) || spotEurPerGram <= 0) {
+        return "Live metal price unavailable — cannot execute trade";
       }
-    }
-    if (total > w.balances.fiatEur + 1e-9) {
-      return `Insufficient fiat (need ${fmtEur(total)})`;
-    }
-    const price =
-      metal === "gold"
-        ? PRACTICE_PRICES.goldEurPerGram
-        : PRACTICE_PRICES.silverEurPerGram;
-    const grams = fiatAmount / price;
-    let next = updateWallet(s, w.id, (cur) => ({
-      ...cur,
-      balances: {
-        ...cur.balances,
-        fiatEur: cur.balances.fiatEur - total,
-        goldGrams:
-          metal === "gold"
-            ? cur.balances.goldGrams + grams
-            : cur.balances.goldGrams,
-        silverGrams:
-          metal === "silver"
-            ? cur.balances.silverGrams + grams
-            : cur.balances.silverGrams,
-      },
-      spentThisMonthEur:
-        cur.kind === "kids"
-          ? (cur.spentThisMonthEur ?? 0) + total
-          : cur.spentThisMonthEur,
-    }));
-    next = pushTxn(
-      next,
-      w.id,
-      "buy",
-      `Practice buy ${metal}`,
-      `+${fmtGrams(grams)}`,
-    );
-    writeState(next);
-    return null;
-  }, []);
+      // Fee-inclusive model matching MetalCheckout.php & backend /payments/buy:
+      // user pays fiatAmount; 0.5% fee is deducted; net buys metal at live spot.
+      const fee = Number((fiatAmount * PRACTICE_PRICES.feeRate).toFixed(2));
+      const net = Math.max(0.01, Number((fiatAmount - fee).toFixed(2)));
+      const w = s.wallets.find((x) => x.id === s.activeWalletId);
+      if (!w) return "No active wallet";
+      if (w.kind === "kids") {
+        const limit = w.monthlyLimitEur ?? 0;
+        const spent = w.spentThisMonthEur ?? 0;
+        if (spent + fiatAmount > limit + 1e-9) {
+          return `Kids limit exceeded (limit ${fmtEur(limit)} / month)`;
+        }
+      }
+      if (fiatAmount > w.balances.fiatEur + 1e-9) {
+        return `Insufficient fiat (need ${fmtEur(fiatAmount)})`;
+      }
+      const grams = Number((net / spotEurPerGram).toFixed(6));
+      let next = updateWallet(s, w.id, (cur) => ({
+        ...cur,
+        balances: {
+          ...cur.balances,
+          fiatEur: Number((cur.balances.fiatEur - fiatAmount).toFixed(2)),
+          goldGrams:
+            metal === "gold"
+              ? cur.balances.goldGrams + grams
+              : cur.balances.goldGrams,
+          silverGrams:
+            metal === "silver"
+              ? cur.balances.silverGrams + grams
+              : cur.balances.silverGrams,
+        },
+        spentThisMonthEur:
+          cur.kind === "kids"
+            ? (cur.spentThisMonthEur ?? 0) + fiatAmount
+            : cur.spentThisMonthEur,
+      }));
+      next = pushTxn(
+        next,
+        w.id,
+        "buy",
+        `Practice buy ${metal} @ ${fmtEur(spotEurPerGram)}/g`,
+        `+${fmtGrams(grams)}`,
+      );
+      writeState(next);
+      return null;
+    },
+    [],
+  );
 
-  const sell = useCallback((metal: Metal, grams: number) => {
-    const s = readState();
-    if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
-    if (grams <= 0) return "Enter an amount greater than zero";
-    const w = s.wallets.find((x) => x.id === s.activeWalletId);
-    if (!w) return "No active wallet";
-    const held =
-      metal === "gold" ? w.balances.goldGrams : w.balances.silverGrams;
-    if (grams > held + 1e-9) return `Insufficient ${metal}`;
-    const price =
-      metal === "gold"
-        ? PRACTICE_PRICES.goldEurPerGram
-        : PRACTICE_PRICES.silverEurPerGram;
-    const gross = grams * price;
-    const fee = gross * PRACTICE_PRICES.feeRate;
-    const net = gross - fee;
-    let next = updateWallet(s, w.id, (cur) => ({
-      ...cur,
-      balances: {
-        ...cur.balances,
-        fiatEur: cur.balances.fiatEur + net,
-        goldGrams:
-          metal === "gold"
-            ? cur.balances.goldGrams - grams
-            : cur.balances.goldGrams,
-        silverGrams:
-          metal === "silver"
-            ? cur.balances.silverGrams - grams
-            : cur.balances.silverGrams,
-      },
-    }));
-    next = pushTxn(
-      next,
-      w.id,
-      "sell",
-      `Practice sell ${metal}`,
-      `-${fmtGrams(grams)}`,
-    );
-    writeState(next);
-    return null;
-  }, []);
+  const sell = useCallback(
+    (metal: Metal, grams: number, spotEurPerGram: number) => {
+      const s = readState();
+      if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+      if (grams <= 0) return "Enter an amount greater than zero";
+      if (!Number.isFinite(spotEurPerGram) || spotEurPerGram <= 0) {
+        return "Live metal price unavailable — cannot execute trade";
+      }
+      const w = s.wallets.find((x) => x.id === s.activeWalletId);
+      if (!w) return "No active wallet";
+      const held =
+        metal === "gold" ? w.balances.goldGrams : w.balances.silverGrams;
+      if (grams > held + 1e-9) return `Insufficient ${metal}`;
+      const gross = grams * spotEurPerGram;
+      const fee = Number((gross * PRACTICE_PRICES.feeRate).toFixed(2));
+      const net = Number((gross - fee).toFixed(2));
+      let next = updateWallet(s, w.id, (cur) => ({
+        ...cur,
+        balances: {
+          ...cur.balances,
+          fiatEur: Number((cur.balances.fiatEur + net).toFixed(2)),
+          goldGrams:
+            metal === "gold"
+              ? cur.balances.goldGrams - grams
+              : cur.balances.goldGrams,
+          silverGrams:
+            metal === "silver"
+              ? cur.balances.silverGrams - grams
+              : cur.balances.silverGrams,
+        },
+      }));
+      next = pushTxn(
+        next,
+        w.id,
+        "sell",
+        `Practice sell ${metal} @ ${fmtEur(spotEurPerGram)}/g`,
+        `-${fmtGrams(grams)}`,
+      );
+      writeState(next);
+      return null;
+    },
+    [],
+  );
 
   const sendExternal = useCallback((amountEur: number, toLabel: string) => {
     const s = readState();
@@ -762,6 +784,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
     state: PracticeState,
     member: TeamMember,
     grossEur: number,
+    prices?: { goldEurPerGram?: number; silverEurPerGram?: number },
   ): { next: PracticeState; error: string | null } {
     const biz = state.wallets.find((w) => w.kind === "business");
     const personal = state.wallets.find((w) => w.kind === "personal");
@@ -793,8 +816,14 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
     const fiatEur = (grossEur * split.fiatPct) / 100;
     const goldEur = (grossEur * split.goldPct) / 100;
     const silverEur = (grossEur * split.silverPct) / 100;
-    const goldGrams = goldEur / PRACTICE_PRICES.goldEurPerGram;
-    const silverGrams = silverEur / PRACTICE_PRICES.silverEurPerGram;
+    if (goldEur > 0 && (!prices?.goldEurPerGram || prices.goldEurPerGram <= 0)) {
+      return { next: state, error: "Live gold price unavailable — cannot run metal payroll" };
+    }
+    if (silverEur > 0 && (!prices?.silverEurPerGram || prices.silverEurPerGram <= 0)) {
+      return { next: state, error: "Live silver price unavailable — cannot run metal payroll" };
+    }
+    const goldGrams = goldEur > 0 ? goldEur / prices!.goldEurPerGram! : 0;
+    const silverGrams = silverEur > 0 ? silverEur / prices!.silverEurPerGram! : 0;
 
     let next = updateWallet(state, biz.id, (cur) => ({
       ...cur,
@@ -836,37 +865,47 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
     return { next, error: null };
   }
 
-  const payMetalSalary = useCallback((memberId: string, salaryEur?: number) => {
-    const s = readState();
-    if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
-    const biz = s.wallets.find((w) => w.kind === "business");
-    if (!biz?.business) return "Business wallet missing";
-    const member = biz.business.members.find((m) => m.id === memberId);
-    if (!member) return "Employee not found";
-    const gross = salaryEur ?? member.salaryEur ?? 0;
-    const { next, error } = applyMetalSalary(s, member, gross);
-    if (error) return error;
-    writeState(next);
-    return null;
-  }, []);
+  const payMetalSalary = useCallback(
+    (
+      memberId: string,
+      salaryEur?: number,
+      prices?: { goldEurPerGram?: number; silverEurPerGram?: number },
+    ) => {
+      const s = readState();
+      if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+      const biz = s.wallets.find((w) => w.kind === "business");
+      if (!biz?.business) return "Business wallet missing";
+      const member = biz.business.members.find((m) => m.id === memberId);
+      if (!member) return "Employee not found";
+      const gross = salaryEur ?? member.salaryEur ?? 0;
+      const { next, error } = applyMetalSalary(s, member, gross, prices);
+      if (error) return error;
+      writeState(next);
+      return null;
+    },
+    [],
+  );
 
-  const runMetalPayrollBatch = useCallback(() => {
-    const s = readState();
-    if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
-    const biz = s.wallets.find((w) => w.kind === "business");
-    if (!biz?.business) return "Business wallet missing";
-    const paid = biz.business.members.filter((m) => (m.salaryEur ?? 0) > 0);
-    if (paid.length === 0) return "No employees have a salary configured";
+  const runMetalPayrollBatch = useCallback(
+    (prices?: { goldEurPerGram?: number; silverEurPerGram?: number }) => {
+      const s = readState();
+      if (!s.practiceEnabled) return "Enable Practice mode in Profile first";
+      const biz = s.wallets.find((w) => w.kind === "business");
+      if (!biz?.business) return "Business wallet missing";
+      const paid = biz.business.members.filter((m) => (m.salaryEur ?? 0) > 0);
+      if (paid.length === 0) return "No employees have a salary configured";
 
-    let next = s;
-    for (const member of paid) {
-      const result = applyMetalSalary(next, member, member.salaryEur ?? 0);
-      if (result.error) return result.error;
-      next = result.next;
-    }
-    writeState(next);
-    return null;
-  }, []);
+      let next = s;
+      for (const member of paid) {
+        const result = applyMetalSalary(next, member, member.salaryEur ?? 0, prices);
+        if (result.error) return result.error;
+        next = result.next;
+      }
+      writeState(next);
+      return null;
+    },
+    [],
+  );
 
   const requestKidsSpend = useCallback(
     (amountEur: number, label: string) => {

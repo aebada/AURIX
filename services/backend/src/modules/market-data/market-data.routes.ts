@@ -1,9 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import {
-  createPriceQuote,
-  getServerSpotPriceUsdPerGram,
-} from "./quote-service.js";
+import { createPriceQuote } from "./quote-service.js";
 import { getPriceProvider, mockPriceProvider } from "../../providers/price/index.js";
 
 export const marketDataRouter = Router();
@@ -60,10 +57,15 @@ marketDataRouter.get("/prices", async (req, res, next) => {
 const quoteRequestSchema = z.object({
   asset: z.enum(["GOLD", "SILVER"]),
   side: z.enum(["buy", "sell"]),
+  currency: z.enum(["EUR", "USD"]).default("EUR"),
 });
 
-marketDataRouter.post("/quotes", (req, res) => {
-  const { asset, side } = quoteRequestSchema.parse(req.body);
-  const quote = createPriceQuote({ asset, side });
-  res.status(201).json({ quote });
+marketDataRouter.post("/quotes", async (req, res, next) => {
+  try {
+    const { asset, side, currency } = quoteRequestSchema.parse(req.body);
+    const quote = await createPriceQuote({ asset, side, currency });
+    res.status(201).json({ quote });
+  } catch (err) {
+    next(err);
+  }
 });

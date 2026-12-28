@@ -6,7 +6,7 @@ import { requireKycVerified } from "../../middleware/require-kyc.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import {
   consumePriceQuote,
-  getServerSpotPriceUsdPerGram,
+  getLiveSpotPricePerGram,
 } from "../market-data/quote-service.js";
 import { pspAdapter, type PspWebhookEvent } from "../../adapters/psp.adapter.js";
 
@@ -169,97 +169,111 @@ const SPREAD_PCT = 0.005;
 const buySchema = z.object({
   asset: z.enum(["GOLD", "SILVER"]),
   fiatAmount: z.number().positive(),
+  currency: z.enum(["EUR", "USD"]).default("EUR"),
   pricePerUnit: z.number().positive().optional(),
   quoteId: z.string().optional(),
 });
 
-paymentsRouter.post("/buy", requireAuth, requireKycVerified, (req, res) => {
-  const userId = req.auth!.sub;
-  const { asset, fiatAmount, quoteId } = buySchema.parse(req.body);
+paymentsRouter.post("/buy", requireAuth, requireKycVerified, async (req, res, next) => {
+  try {
+    const userId = req.auth!.sub;
+    const { asset, fiatAmount, currency, quoteId } = buySchema.parse(req.body);
 
-  const effectivePrice = quoteId
-    ? consumePriceQuote(quoteId).pricePerUnitUsd
-    : getServerSpotPriceUsdPerGram(asset);
+    const effectivePrice = quoteId
+      ? consumePriceQuote(quoteId, currency).pricePerGram
+      : (await getLiveSpotPricePerGram(asset, currency)).pricePerGram;
 
-  const fiatBalance = getBalance(userId, "FIAT");
-  if (fiatBalance.balance < fiatAmount) {
-    throw new ApiError(400, "Insufficient fiat balance");
+    const fiatBalance = getBalance(userId, "FIAT");
+    if (fiatBalance.balance < fiatAmount) {
+      throw new ApiError(400, "Insufficient fiat balance");
+    }
+
+    const fee = Number((fiatAmount * SPREAD_PCT).toFixed(2));
+    const netFiat = fiatAmount - fee;
+    const unitsPurchased = Number((netFiat / effectivePrice).toFixed(4));
+
+    adjustBalance(userId, "FIAT", -fiatAmount);
+    adjustBalance(userId, asset, unitsPurchased);
+
+    const transaction = {
+      id: nextId("txn"),
+      type: "buy" as const,
+      toUserId: userId,
+      asset,
+      amount: unitsPurchased,
+      fee,
+      status: "settled" as const,
+      partnerReference: `mock-vault-${nextId("ref")}`,
+      createdAt: new Date().toISOString(),
+    };
+    db.transactions.push(transaction);
+
+    res.status(201).json({
+      transaction,
+      executionPricePerGram: effectivePrice,
+      currency,
+      balances: {
+        fiat: getBalance(userId, "FIAT"),
+        [asset.toLowerCase()]: getBalance(userId, asset),
+      },
+    });
+  } catch (err) {
+    next(err);
   }
-
-  const fee = Number((fiatAmount * SPREAD_PCT).toFixed(2));
-  const netFiat = fiatAmount - fee;
-  const unitsPurchased = Number((netFiat / effectivePrice).toFixed(4));
-
-  adjustBalance(userId, "FIAT", -fiatAmount);
-  adjustBalance(userId, asset, unitsPurchased);
-
-  const transaction = {
-    id: nextId("txn"),
-    type: "buy" as const,
-    toUserId: userId,
-    asset,
-    amount: unitsPurchased,
-    fee,
-    status: "settled" as const,
-    partnerReference: `mock-vault-${nextId("ref")}`,
-    createdAt: new Date().toISOString(),
-  };
-  db.transactions.push(transaction);
-
-  res.status(201).json({
-    transaction,
-    balances: {
-      fiat: getBalance(userId, "FIAT"),
-      [asset.toLowerCase()]: getBalance(userId, asset),
-    },
-  });
 });
 
 const sellSchema = z.object({
   asset: z.enum(["GOLD", "SILVER"]),
   units: z.number().positive(),
+  currency: z.enum(["EUR", "USD"]).default("EUR"),
   pricePerUnit: z.number().positive().optional(),
   quoteId: z.string().optional(),
 });
 
-paymentsRouter.post("/sell", requireAuth, requireKycVerified, (req, res) => {
-  const userId = req.auth!.sub;
-  const { asset, units, quoteId } = sellSchema.parse(req.body);
+paymentsRouter.post("/sell", requireAuth, requireKycVerified, async (req, res, next) => {
+  try {
+    const userId = req.auth!.sub;
+    const { asset, units, currency, quoteId } = sellSchema.parse(req.body);
 
-  const effectivePrice = quoteId
-    ? consumePriceQuote(quoteId).pricePerUnitUsd
-    : getServerSpotPriceUsdPerGram(asset);
+    const effectivePrice = quoteId
+      ? consumePriceQuote(quoteId, currency).pricePerGram
+      : (await getLiveSpotPricePerGram(asset, currency)).pricePerGram;
 
-  const assetBalance = getBalance(userId, asset);
-  if (assetBalance.balance < units) {
-    throw new ApiError(400, `Insufficient ${asset.toLowerCase()} balance`);
+    const assetBalance = getBalance(userId, asset);
+    if (assetBalance.balance < units) {
+      throw new ApiError(400, `Insufficient ${asset.toLowerCase()} balance`);
+    }
+
+    const grossFiat = units * effectivePrice;
+    const fee = Number((grossFiat * SPREAD_PCT).toFixed(2));
+    const netFiat = Number((grossFiat - fee).toFixed(2));
+
+    adjustBalance(userId, asset, -units);
+    adjustBalance(userId, "FIAT", netFiat);
+
+    const transaction = {
+      id: nextId("txn"),
+      type: "sell" as const,
+      fromUserId: userId,
+      asset,
+      amount: units,
+      fee,
+      status: "settled" as const,
+      partnerReference: `mock-vault-${nextId("ref")}`,
+      createdAt: new Date().toISOString(),
+    };
+    db.transactions.push(transaction);
+
+    res.status(201).json({
+      transaction,
+      executionPricePerGram: effectivePrice,
+      currency,
+      balances: {
+        fiat: getBalance(userId, "FIAT"),
+        [asset.toLowerCase()]: getBalance(userId, asset),
+      },
+    });
+  } catch (err) {
+    next(err);
   }
-
-  const grossFiat = units * effectivePrice;
-  const fee = Number((grossFiat * SPREAD_PCT).toFixed(2));
-  const netFiat = Number((grossFiat - fee).toFixed(2));
-
-  adjustBalance(userId, asset, -units);
-  adjustBalance(userId, "FIAT", netFiat);
-
-  const transaction = {
-    id: nextId("txn"),
-    type: "sell" as const,
-    fromUserId: userId,
-    asset,
-    amount: units,
-    fee,
-    status: "settled" as const,
-    partnerReference: `mock-vault-${nextId("ref")}`,
-    createdAt: new Date().toISOString(),
-  };
-  db.transactions.push(transaction);
-
-  res.status(201).json({
-    transaction,
-    balances: {
-      fiat: getBalance(userId, "FIAT"),
-      [asset.toLowerCase()]: getBalance(userId, asset),
-    },
-  });
 });
