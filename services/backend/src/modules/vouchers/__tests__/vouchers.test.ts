@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "../../../app.js";
 import { db, getBalance } from "../../../data/mock-db.js";
 import { signToken } from "../../../lib/jwt.js";
 import { brokerAdapter } from "../../../adapters/broker.adapter.js";
+import * as priceProviderMod from "../../../providers/price/index.js";
 
 describe("Broker & Voucher Gift Card Adapters (F-402)", () => {
   const app = createApp();
@@ -39,6 +40,33 @@ describe("Broker & Voucher Gift Card Adapters (F-402)", () => {
       sub: userId,
       email: "shopper@aurix.gold",
     });
+
+    vi.spyOn(priceProviderMod, "getPriceProvider").mockReturnValue({
+      id: "gold-api.com",
+      async getQuote(metal, quoteCurrency = "EUR") {
+        return {
+          metal,
+          pricePerGram: metal === "gold" ? 100.0 : 1.2,
+          pricePerOunce: metal === "gold" ? 3110.35 : 37.32,
+          quoteCurrency,
+          asOf: new Date().toISOString(),
+          kind: "indicative_spot",
+          reference: "LBMA",
+          source: "gold-api.com+open.er-api.com",
+          liveCustody: false,
+        };
+      },
+      async getQuotes(quoteCurrency = "EUR") {
+        return [
+          await this.getQuote("gold", quoteCurrency),
+          await this.getQuote("silver", quoteCurrency),
+        ];
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("brokerAdapter executes fractional equity basket orders via Alpaca/DriveWealth", async () => {
@@ -64,7 +92,7 @@ describe("Broker & Voucher Gift Card Adapters (F-402)", () => {
   });
 
   it("POST /vouchers/purchase purchases merchant gift card directly with vaulted gold", async () => {
-    // Buy 40 EUR Amazon card with gold (0.5g @ 80 EUR/g)
+    // Buy 40 EUR Amazon card with gold (0.4g @ 100 EUR/g live spot)
     const res = await request(app)
       .post("/vouchers/purchase")
       .set("Authorization", `Bearer ${token}`)
@@ -77,9 +105,9 @@ describe("Broker & Voucher Gift Card Adapters (F-402)", () => {
     expect(res.status).toBe(201);
     expect(res.body.order).toBeDefined();
     expect(res.body.order.claimCode).toMatch(/^AX-GIFT-/);
-    expect(res.body.order.paidGrams).toBe(0.5);
+    expect(res.body.order.paidGrams).toBe(0.4);
 
     const goldBal = getBalance(userId, "GOLD");
-    expect(goldBal.balance).toBe(9.5);
+    expect(goldBal.balance).toBe(9.6);
   });
 });

@@ -123,7 +123,7 @@ export class ProofOfReserveService {
       reserves: {
         goldGrams: vaultReserves.totalGoldGrams,
         silverGrams: vaultReserves.totalSilverGrams,
-        custodianAudited: true,
+        custodianAudited: false,
       },
       liabilities: {
         goldGrams: Number(totalGold.toFixed(4)),

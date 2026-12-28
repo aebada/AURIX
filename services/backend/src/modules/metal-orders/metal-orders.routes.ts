@@ -11,7 +11,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { getCustodyProvider } from "../../providers/custody/index.js";
-import { getPriceProvider, mockPriceProvider } from "../../providers/price/index.js";
+import { getPriceProvider } from "../../providers/price/index.js";
 
 export const metalOrdersRouter = Router();
 export const ordersRouter = Router();
@@ -65,17 +65,22 @@ ordersRouter.get("/", requireAuth, (req, res) => {
 ordersRouter.post("/", requireAuth, async (req, res, next) => {
   try {
     const body = createSchema.parse(req.body);
+    const provider = getPriceProvider();
     let quotes;
-    let source = "mock";
+    const source = provider.id;
     try {
-      quotes = await getPriceProvider().getQuotes(body.fiatCurrency);
-      source = getPriceProvider().id;
+      quotes = await provider.getQuotes(body.fiatCurrency);
     } catch {
-      quotes = await mockPriceProvider.getQuotes(body.fiatCurrency);
-      source = mockPriceProvider.id;
+      throw new ApiError(503, "Live metal price unavailable — cannot quote order");
     }
     const quote = quotes.find((q) => q.metal === body.metal);
-    if (!quote) throw new ApiError(503, "Quote unavailable");
+    if (!quote || !Number.isFinite(quote.pricePerGram) || quote.pricePerGram <= 0) {
+      throw new ApiError(503, "Quote unavailable");
+    }
+    const asOfMs = new Date(quote.asOf).getTime();
+    if (!Number.isFinite(asOfMs) || Date.now() - asOfMs > 60_000) {
+      throw new ApiError(503, "Metal price quote is stale");
+    }
 
     let grams = body.grams ?? 0;
     let fiatAmount = body.fiatAmount ?? 0;

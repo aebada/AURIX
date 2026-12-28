@@ -4,6 +4,7 @@ import { adjustBalance, getBalance, db, nextId } from "../../data/mock-db.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireKycVerified } from "../../middleware/require-kyc.js";
 import { ApiError } from "../../middleware/error-handler.js";
+import { getLiveSpotPricePerGram } from "../market-data/quote-service.js";
 
 export const loansRouter = Router();
 
@@ -29,7 +30,7 @@ const requestLoanSchema = z.object({
 });
 
 // Sharia-compliant gold-backed financing / Murabaha
-loansRouter.post("/request", requireAuth, requireKycVerified, (req, res, next) => {
+loansRouter.post("/request", requireAuth, requireKycVerified, async (req, res, next) => {
   try {
     const userId = req.auth!.sub;
     const { collateralGrams, desiredLtvPct } = requestLoanSchema.parse(req.body);
@@ -39,8 +40,8 @@ loansRouter.post("/request", requireAuth, requireKycVerified, (req, res, next) =
       throw new ApiError(400, `Insufficient unencumbered gold balance (needed: ${collateralGrams}g, available: ${userGoldBal.balance}g)`);
     }
 
-    const GOLD_EUR_PRICE = 80.0;
-    const collateralValueEur = collateralGrams * GOLD_EUR_PRICE;
+    const { pricePerGram: goldEurPrice } = await getLiveSpotPricePerGram("GOLD", "EUR");
+    const collateralValueEur = collateralGrams * goldEurPrice;
     const loanPrincipalEur = Number(((collateralValueEur * desiredLtvPct) / 100).toFixed(2));
     const fixedMarkupFeeEur = Number((loanPrincipalEur * 0.03).toFixed(2)); // Fixed 3% Murabaha administrative fee
     const totalDue = Number((loanPrincipalEur + fixedMarkupFeeEur).toFixed(2));

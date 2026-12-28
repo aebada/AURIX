@@ -15,6 +15,7 @@ export interface PurchaseGiftCardRequest {
   cardId: string;
   amountFiat: number;
   paymentAsset: "FIAT" | "GOLD";
+  paidGrams?: number;
 }
 
 export interface GiftCardOrder {
@@ -78,7 +79,7 @@ export class VoucherAdapter {
       claimCode,
       amountFiat: req.amountFiat,
       paymentAsset: req.paymentAsset,
-      paidGrams: req.paymentAsset === "GOLD" ? Number((req.amountFiat / 80).toFixed(4)) : undefined,
+      paidGrams: req.paymentAsset === "GOLD" ? req.paidGrams : undefined,
       status: "ISSUED",
       createdAt: new Date().toISOString(),
     };

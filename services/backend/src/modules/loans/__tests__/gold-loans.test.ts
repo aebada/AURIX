@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "../../../app.js";
 import { db, getBalance } from "../../../data/mock-db.js";
 import { signToken } from "../../../lib/jwt.js";
+import * as priceProviderMod from "../../../providers/price/index.js";
 
 describe("Save-Now-Buy-Later (SNBL) & Sharia Gold Loans (F-403)", () => {
   const app = createApp();
@@ -38,11 +39,38 @@ describe("Save-Now-Buy-Later (SNBL) & Sharia Gold Loans (F-403)", () => {
       sub: userId,
       email: "borrower@aurix.gold",
     });
+
+    vi.spyOn(priceProviderMod, "getPriceProvider").mockReturnValue({
+      id: "gold-api.com",
+      async getQuote(metal, quoteCurrency = "EUR") {
+        return {
+          metal,
+          pricePerGram: metal === "gold" ? 100.0 : 1.2,
+          pricePerOunce: metal === "gold" ? 3110.35 : 37.32,
+          quoteCurrency,
+          asOf: new Date().toISOString(),
+          kind: "indicative_spot",
+          reference: "LBMA",
+          source: "gold-api.com+open.er-api.com",
+          liveCustody: false,
+        };
+      },
+      async getQuotes(quoteCurrency = "EUR") {
+        return [
+          await this.getQuote("gold", quoteCurrency),
+          await this.getQuote("silver", quoteCurrency),
+        ];
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("POST /loans/request locks gold collateral and disburses Sharia Murabaha financing at 60% LTV", async () => {
-    // 10 grams of gold @ €80/g = €800 collateral value.
-    // 60% LTV = €480 loan disbursed. 3% Murabaha fee = €14.40. Total due = €494.40.
+    // 10 grams of gold @ €100/g live spot = €1000 collateral value.
+    // 60% LTV = €600 loan disbursed. 3% Murabaha fee = €18.00. Total due = €618.00.
     const res = await request(app)
       .post("/loans/request")
       .set("Authorization", `Bearer ${token}`)
@@ -53,9 +81,9 @@ describe("Save-Now-Buy-Later (SNBL) & Sharia Gold Loans (F-403)", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.loan).toBeDefined();
-    expect(res.body.loan.loanAmountEur).toBe(480);
+    expect(res.body.loan.loanAmountEur).toBe(600);
     expect(res.body.loan.interestRatePct).toBe(0); // Sharia 0% interest
-    expect(res.body.loan.totalRepaymentDueEur).toBe(494.4);
+    expect(res.body.loan.totalRepaymentDueEur).toBe(618);
 
     // Collateral was deducted
     const goldBal = getBalance(userId, "GOLD");
@@ -63,7 +91,7 @@ describe("Save-Now-Buy-Later (SNBL) & Sharia Gold Loans (F-403)", () => {
 
     // Fiat was disbursed
     const fiatBal = getBalance(userId, "FIAT");
-    expect(fiatBal.balance).toBe(680); // 200 initial + 480 disbursed
+    expect(fiatBal.balance).toBe(800); // 200 initial + 600 disbursed
   });
 
   it("POST /loans/repay settles debt and unlocks vaulted gold collateral back to wallet", async () => {

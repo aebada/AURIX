@@ -17,6 +17,7 @@ import {
   formatGrams,
   usePractice,
 } from "@/lib/app/practice-store";
+import { useMetalQuotes } from "@/lib/metal-quotes";
 import type { BusinessRole } from "@/lib/app/types";
 
 type Tab = "overview" | "payroll" | "payments" | "invoices" | "partners";
@@ -66,6 +67,11 @@ export default function BusinessPage() {
     practiceEnabled,
     walletTotal,
   } = usePractice();
+  const { gold, silver } = useMetalQuotes("EUR");
+  const livePrices = {
+    goldEurPerGram: gold?.pricePerGram,
+    silverEurPerGram: silver?.pricePerGram,
+  };
 
   const biz = state.wallets.find((w) => w.kind === "business");
   const personal = state.wallets.find((w) => w.kind === "personal");
@@ -154,7 +160,11 @@ export default function BusinessPage() {
     if (!biz) return;
     setActiveWallet(biz.id);
     const member = biz.business?.members.find((m) => m.id === selectedEmployee);
-    const error = payMetalSalary(selectedEmployee, Number(salaryDraft) || undefined);
+    const error = payMetalSalary(
+      selectedEmployee,
+      Number(salaryDraft) || undefined,
+      livePrices,
+    );
     if (error) setErr(error);
     else {
       const split = `${fiatPct}% fiat · ${goldPct}% gold · ${silverPct}% silver`;
@@ -169,7 +179,7 @@ export default function BusinessPage() {
     setErr(null);
     if (!biz) return;
     setActiveWallet(biz.id);
-    const error = runMetalPayrollBatch();
+    const error = runMetalPayrollBatch(livePrices);
     if (error) setErr(error);
     else
       setMsg(
@@ -516,8 +526,10 @@ export default function BusinessPage() {
                   const f = (Number(fiatPct) || 0) / 100;
                   const g = (Number(goldPct) || 0) / 100;
                   const s = (Number(silverPct) || 0) / 100;
-                  const goldG = (gross * g) / 80;
-                  const silverG = (gross * s) / 0.95;
+                  const goldPx = gold?.pricePerGram ?? 0;
+                  const silverPx = silver?.pricePerGram ?? 0;
+                  const goldG = goldPx > 0 ? (gross * g) / goldPx : 0;
+                  const silverG = silverPx > 0 ? (gross * s) / silverPx : 0;
                   return (
                     <ul className="mt-3 space-y-2 text-sm">
                       <li className="flex justify-between">
@@ -529,13 +541,13 @@ export default function BusinessPage() {
                       <li className="flex justify-between">
                         <span className="text-muted">Gold (practice)</span>
                         <span className="font-bold text-heading">
-                          {formatGrams(goldG)}
+                          {goldPx > 0 ? formatGrams(goldG) : "—"}
                         </span>
                       </li>
                       <li className="flex justify-between">
                         <span className="text-muted">Silver (practice)</span>
                         <span className="font-bold text-heading">
-                          {formatGrams(silverG)}
+                          {silverPx > 0 ? formatGrams(silverG) : "—"}
                         </span>
                       </li>
                       <li className="flex justify-between border-t border-[var(--color-line)] pt-2">

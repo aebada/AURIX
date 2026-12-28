@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "../../../app.js";
 import { db, getBalance } from "../../../data/mock-db.js";
 import { signToken } from "../../../lib/jwt.js";
+import * as priceProviderMod from "../../../providers/price/index.js";
 
 describe("Corporate Wallets, Split Payroll & Family Sub-Wallets (F-401, ADR-003)", () => {
   const app = createApp();
@@ -54,6 +55,33 @@ describe("Corporate Wallets, Split Payroll & Family Sub-Wallets (F-401, ADR-003)
       sub: ownerId,
       email: "ceo@acmecorp.com",
     });
+
+    vi.spyOn(priceProviderMod, "getPriceProvider").mockReturnValue({
+      id: "gold-api.com",
+      async getQuote(metal, quoteCurrency = "EUR") {
+        return {
+          metal,
+          pricePerGram: metal === "gold" ? 100.0 : 1.2,
+          pricePerOunce: metal === "gold" ? 3110.35 : 37.32,
+          quoteCurrency,
+          asOf: new Date().toISOString(),
+          kind: "indicative_spot",
+          reference: "LBMA",
+          source: "gold-api.com+open.er-api.com",
+          liveCustody: false,
+        };
+      },
+      async getQuotes(quoteCurrency = "EUR") {
+        return [
+          await this.getQuote("gold", quoteCurrency),
+          await this.getQuote("silver", quoteCurrency),
+        ];
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("POST /business/register creates corporate account with registration details", async () => {
@@ -85,7 +113,7 @@ describe("Corporate Wallets, Split Payroll & Family Sub-Wallets (F-401, ADR-003)
 
     const corpId = corpRes.body.corporateAccount.id;
 
-    // 2. Execute payroll: 2000 EUR total, 20% in gold = 400 EUR in gold (5 grams @ 80 EUR/g), 1600 in fiat
+    // 2. Execute payroll: 2000 EUR total, 20% in gold = 400 EUR in gold (4 grams @ 100 EUR/g live spot), 1600 in fiat
     const payRes = await request(app)
       .post("/business/payroll/execute")
       .set("Authorization", `Bearer ${ownerToken}`)
@@ -103,12 +131,13 @@ describe("Corporate Wallets, Split Payroll & Family Sub-Wallets (F-401, ADR-003)
     expect(payRes.status).toBe(200);
     expect(payRes.body.ok).toBe(true);
     expect(payRes.body.totalDisbursedFiat).toBe(2000);
+    expect(payRes.body.goldPriceEurPerGram).toBe(100);
 
     // Verify employee received split compensation
     const empFiat = getBalance(empId, "FIAT");
     const empGold = getBalance(empId, "GOLD");
     expect(empFiat.balance).toBe(1600);
-    expect(empGold.balance).toBe(5);
+    expect(empGold.balance).toBe(4);
 
     // Verify corporate balance was debited
     const ceoFiat = getBalance(ownerId, "FIAT");

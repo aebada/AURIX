@@ -35,7 +35,7 @@ describe("London Connectors — Task 2 PriceProvider & /market-data/prices", () 
     await expect(metalpriceApiStub.getQuotes("EUR")).rejects.toThrow(/NOT_CONFIGURED/);
   });
 
-  it("falls back to mockPriceProvider on GET /market-data/prices when stub throws and preserves POST /market-data/quotes", async () => {
+  it("falls back to mockPriceProvider on GET /market-data/prices when stub throws, and fails closed (503) on executable POST /market-data/quotes", async () => {
     process.env.PRICE_PROVIDER = "metals_api";
     const app = createApp();
     const res = await request(app).get("/market-data/prices?currency=EUR");
@@ -49,7 +49,15 @@ describe("London Connectors — Task 2 PriceProvider & /market-data/prices", () 
     const quoteRes = await request(app)
       .post("/market-data/quotes")
       .send({ asset: "GOLD", side: "buy" });
-    expect(quoteRes.status).toBe(201);
-    expect(quoteRes.body.quote.quoteId).toMatch(/^q_/);
+    expect(quoteRes.status).toBe(503);
+
+    // With a healthy provider, POST /market-data/quotes returns 201 with explicit currency
+    delete process.env.PRICE_PROVIDER;
+    const okQuoteRes = await request(app)
+      .post("/market-data/quotes")
+      .send({ asset: "GOLD", side: "buy", currency: "EUR" });
+    expect(okQuoteRes.status).toBe(201);
+    expect(okQuoteRes.body.quote.quoteId).toMatch(/^q_/);
+    expect(okQuoteRes.body.quote.currency).toBe("EUR");
   });
 });

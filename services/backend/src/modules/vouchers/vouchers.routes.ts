@@ -5,6 +5,7 @@ import { adjustBalance, getBalance, db, nextId } from "../../data/mock-db.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireKycVerified } from "../../middleware/require-kyc.js";
 import { ApiError } from "../../middleware/error-handler.js";
+import { getLiveSpotPricePerGram } from "../market-data/quote-service.js";
 
 export const vouchersRouter = Router();
 
@@ -30,10 +31,11 @@ vouchersRouter.post("/purchase", requireAuth, requireKycVerified, async (req, re
     const userId = req.auth!.sub;
     const { cardId, amountFiat, paymentAsset } = purchaseSchema.parse(req.body);
 
-    const GOLD_EUR_PER_G = 80.0;
-    const requiredGrams = Number((amountFiat / GOLD_EUR_PER_G).toFixed(4));
+    let requiredGrams = 0;
 
     if (paymentAsset === "GOLD") {
+      const { pricePerGram: goldEurPerG } = await getLiveSpotPricePerGram("GOLD", "EUR");
+      requiredGrams = Number((amountFiat / goldEurPerG).toFixed(4));
       const goldBal = getBalance(userId, "GOLD");
       if (goldBal.balance < requiredGrams) {
         throw new ApiError(400, `Insufficient gold balance (needed: ${requiredGrams}g, available: ${goldBal.balance}g)`);
@@ -52,6 +54,7 @@ vouchersRouter.post("/purchase", requireAuth, requireKycVerified, async (req, re
       cardId,
       amountFiat,
       paymentAsset,
+      paidGrams: paymentAsset === "GOLD" ? requiredGrams : undefined,
     });
 
     // Record settled transaction
