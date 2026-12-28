@@ -5,7 +5,14 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requireKycVerified } from "../../middleware/require-kyc.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { scoreTransactionFraud } from "../../lib/ai-service-client.js";
-import { gramsToBpc, fiatToCents } from "../../db/ledger-service.js";
+import {
+  gramsToBpc,
+  fiatToCents,
+  getJournalByIdempotencyKey,
+  getOrCreateSystemAccount,
+  recordDoubleEntryJournal,
+  syncUserAccountBalance,
+} from "../../db/ledger-service.js";
 
 export const walletRouter = Router();
 
@@ -30,6 +37,17 @@ walletRouter.post("/transfer", requireAuth, requireKycVerified, async (req, res,
   try {
     const { toEmail, asset, amount } = transferSchema.parse(req.body);
     const fromUserId = req.auth!.sub;
+    const idempotencyKey = req.header("idempotency-key")?.trim() || undefined;
+
+    if (idempotencyKey) {
+      const existing = await getJournalByIdempotencyKey(idempotencyKey);
+      if (existing) {
+        return res.status(200).json({
+          idempotentReplay: true,
+          journalId: existing.id,
+        });
+      }
+    }
 
     const toUserId = db.usersByEmail.get(toEmail.toLowerCase());
     const toUser = toUserId ? db.users.get(toUserId) : undefined;
@@ -64,6 +82,31 @@ walletRouter.post("/transfer", requireAuth, requireKycVerified, async (req, res,
     });
 
     const isHighRisk = fraudResult.riskLevel === "high";
+    const toAtomic = (v: number) => (asset === "FIAT" ? fiatToCents(v) : gramsToBpc(v));
+
+    const senderAcc = await syncUserAccountBalance(
+      fromUserId,
+      asset,
+      toAtomic(senderBalance.balance),
+    );
+    const receiverAcc = isHighRisk
+      ? await getOrCreateSystemAccount("system_omnibus", asset)
+      : await syncUserAccountBalance(
+          toUser.id,
+          asset,
+          toAtomic(getBalance(toUser.id, asset).balance),
+        );
+
+    const journal = await recordDoubleEntryJournal({
+      idempotencyKey,
+      txnType: "p2p_transfer",
+      asset,
+      aiFraudScore: fraudResult.riskScore,
+      entries: [
+        { accountId: senderAcc.id, direction: "DEBIT", amountAtomic },
+        { accountId: receiverAcc.id, direction: "CREDIT", amountAtomic },
+      ],
+    });
 
     // Always debit sender to hold funds
     adjustBalance(fromUserId, asset, -amount);
@@ -91,6 +134,7 @@ walletRouter.post("/transfer", requireAuth, requireKycVerified, async (req, res,
 
     res.status(201).json({
       transaction,
+      journalId: journal.id,
       heldForReview: isHighRisk,
       message: isHighRisk ? "Transaction held for compliance review" : undefined,
     });

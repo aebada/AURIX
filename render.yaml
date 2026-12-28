@@ -22,12 +22,12 @@ databases:
     ipAllowList: []
 
 services:
-  # Deferred for Staging MVP until Redis client is wired in services/backend (Phase 3):
-  # - type: redis
-  #   name: aurix-redis
-  #   region: frankfurt
-  #   plan: starter
-  #   ipAllowList: []
+  # Managed Redis for shared 30s quote locks, price cache, and distributed rate limits (Phase 1)
+  - type: redis
+    name: aurix-redis
+    region: frankfurt
+    plan: starter
+    ipAllowList: []
 
   # Python 3.12 AI Microservice (Private Service — no public internet exposure)
   - type: pserv
@@ -69,6 +69,11 @@ services:
       - key: DATABASE_URL
         fromDatabase:
           name: aurix-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: aurix-redis
           property: connectionString
       - key: CORS_ORIGINS
         value: "https://app-staging.aurixapp.de,https://admin-staging.aurixapp.de,https://aurixapp.de"

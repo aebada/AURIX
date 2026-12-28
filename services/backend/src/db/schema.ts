@@ -89,3 +89,42 @@ export const reserveLedgerEntriesTable = pgTable("reserve_ledger_entries", {
   note: text("note"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Phase 1: Persisted 30s locked quotes (shared across replicas)
+export const priceQuotesTable = pgTable("price_quotes", {
+  quoteId: text("quote_id").primaryKey(),
+  asset: text("asset").notNull(), // GOLD | SILVER
+  side: text("side").notNull(), // buy | sell
+  currency: text("currency").notNull().default("EUR"), // EUR | USD
+  pricePerGram: numeric("price_per_gram").notNull(),
+  spreadPct: numeric("spread_pct").notNull(),
+  source: text("source").notNull(),
+  kind: text("kind").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+});
+
+// Phase 1: Signed PSP webhook idempotency log
+export const pspEventsTable = pgTable("psp_events", {
+  eventId: text("event_id").primaryKey(),
+  provider: text("provider").notNull().default("stripe"),
+  eventType: text("event_type").notNull(),
+  userId: text("user_id"),
+  amountCents: bigint("amount_cents", { mode: "bigint" }).notNull().default(0n),
+  currency: text("currency").notNull().default("EUR"),
+  status: text("status").notNull().default("processed"),
+  processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Phase 1: Immutable admin & compliance audit log
+export const adminAuditLogsTable = pgTable("admin_audit_logs", {
+  id: text("id").primaryKey(),
+  actorId: text("actor_id"),
+  action: text("action").notNull(),
+  targetType: text("target_type"),
+  targetId: text("target_id"),
+  previousValue: text("previous_value"),
+  newValue: text("new_value"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

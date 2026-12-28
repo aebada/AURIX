@@ -105,6 +105,64 @@ export async function getOrCreateUserAccount(userId: string, asset: string): Pro
   });
 }
 
+export async function getOrCreateSystemAccount(
+  accountType: "system_omnibus" | "fee_revenue",
+  asset: string,
+  initialLiquidityAtomic = 1_000_000_000_000n,
+): Promise<AccountRecord> {
+  const id = `sys_${accountType}_${asset.toLowerCase()}`;
+  const db = await getDbClient();
+  const rows = await db.select().from(accounts).where(eq(accounts.id, id));
+  if (rows && rows.length > 0) {
+    return rows[0];
+  }
+  return createAccount({
+    id,
+    ownerUserId: "system",
+    accountType,
+    asset,
+    initialBalanceAtomic: accountType === "system_omnibus" ? initialLiquidityAtomic : 0n,
+  });
+}
+
+/**
+ * Ensures a user's PostgreSQL ledger account exists and has at least `minBalanceAtomic`
+ * synced when transitioning legacy mock-db seeded balances in tests/staging.
+ */
+export async function syncUserAccountBalance(
+  userId: string,
+  asset: string,
+  expectedBalanceAtomic: bigint,
+): Promise<AccountRecord> {
+  const acc = await getOrCreateUserAccount(userId, asset);
+  if (acc.availableBalanceAtomic === expectedBalanceAtomic) {
+    return acc;
+  }
+  const db = await getDbClient();
+  await db
+    .update(accounts)
+    .set({
+      availableBalanceAtomic: expectedBalanceAtomic,
+      version: acc.version + 1,
+      updatedAt: new Date(),
+    })
+    .where(eq(accounts.id, acc.id));
+  return {
+    ...acc,
+    availableBalanceAtomic: expectedBalanceAtomic,
+    version: acc.version + 1,
+  };
+}
+
+export async function getJournalByIdempotencyKey(idempotencyKey: string) {
+  const db = await getDbClient();
+  const existing = await db
+    .select()
+    .from(journalTransactions)
+    .where(eq(journalTransactions.idempotencyKey, idempotencyKey));
+  return existing && existing.length > 0 ? existing[0] : null;
+}
+
 export async function recordDoubleEntryJournal(input: JournalInput) {
   const db = await getDbClient();
 
