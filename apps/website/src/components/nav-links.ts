@@ -8,6 +8,7 @@ export type NavLinkKey =
   | "markets"
   | "vouchers"
   | "marketplace"
+  | "spend"
   | "sparen"
   | "kidsInvest"
   | "invest"
@@ -37,16 +38,10 @@ export type NavLink = { href: string; key: NavLinkKey };
 /** Desktop primary row (order matters). */
 export const navLinks: NavLink[] = [
   { href: "/", key: "home" },
-  { href: "/send/", key: "send" },
-  { href: "/markets", key: "markets" },
-  { href: "/invest/", key: "invest" },
-  { href: "/vouchers/", key: "vouchers" },
-  { href: "/marketplace/", key: "marketplace" },
+  { href: "/spend/", key: "spend" },
   { href: "/sparen/", key: "sparen" },
-  { href: "/kids-invest/", key: "kidsInvest" },
-  { href: "/partners", key: "partners" },
   { href: "/business", key: "business" },
-  { href: "/investors", key: "investors" },
+  { href: "/markets", key: "markets" },
   { href: "/demo", key: "demo" },
 ];
 
@@ -65,6 +60,7 @@ export const navSections: {
       { href: "/send/", key: "send" },
       { href: "/vouchers/", key: "vouchers" },
       { href: "/marketplace/", key: "marketplace" },
+      { href: "/spend/", key: "spend" },
       { href: "/sparen/", key: "sparen" },
       { href: "/partners", key: "partners" },
       { href: "/business", key: "business" },
@@ -108,6 +104,7 @@ export const footerLinks = {
     { href: "/send/", key: "send" as const },
     { href: "/vouchers/", key: "vouchers" as const },
     { href: "/marketplace/", key: "marketplace" as const },
+    { href: "/spend/", key: "spend" as const },
     { href: "/sparen/", key: "sparen" as const },
     { href: "/partners", key: "partners" as const },
     { href: "/partner-with-us/", key: "partnerWithUs" as const },

@@ -21,6 +21,7 @@ const FEATURED_HINTS: Partial<Record<NavLinkKey, string>> = {
   home: "Back to the AURIX homepage",
   markets: "Live gold & silver quotes",
   vouchers: "Gift or spend across partners",
+  spend: "Cards, expenses, bills, and month-end",
   sparen: "Retirement, children, employee benefit",
   kidsInvest: "Adult saves monthly for a child",
   invest: "Stocks, ETFs, metal · recorded Phase 5",

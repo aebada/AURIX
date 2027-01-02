@@ -28,6 +28,7 @@ const NAV: {
   { href: "/app/payments/", label: "Payments", section: "Money" },
   { href: "/app/markets/", label: "Markets", section: "Money" },
   { href: "/app/vouchers/", label: "Vouchers & gifts", section: "Money" },
+  { href: "/app/spend/", label: "Spend", section: "Org" },
   { href: "/app/business/", label: "Business", section: "Org" },
   { href: "/app/family/", label: "Kids invest", section: "Org" },
   { href: "/app/profile/", label: "Profile", section: "Org" },
